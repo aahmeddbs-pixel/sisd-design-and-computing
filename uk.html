@@ -12,7 +12,7 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
-<script src="pp-rules.js?v=20261129d"></script>
+<script src="pp-rules.js?v=20261129e"></script>
 <script src="uk/sealed.js?v=20261125a"></script>
 <script src="uk/baby/videos.js?v=20261121d"></script>
 <script src="uk/baby/sambusa.js?v=20261121e"></script>
@@ -543,10 +543,13 @@ $("outBtn").onclick = async () => { stopWork(); await saveNow(); try { sessionSt
 const strip = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
 const clean = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/[−–]/g, "-").replace(/\s+/g, " ").trim().replace(/[.!]$/, "").replace(/\s*([(),])\s*/g, "$1");
 function toNum(v){ const t = String(v || "").trim().replace(/[−–—]/g, "-").replace(/\s/g, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[a-z%°²³]+$/i, ""); if (!/^-?\d*\.?\d+$/.test(t)) return NaN; return parseFloat(t); }
+/* a number answer: digits or words both count ("12", "twelve", "minus four", "three quarters") */
+const ukFr = () => !!(VIEW && /french/i.test(String(VIEW.s || "")));
+function numUK(given){ if (!window.PPR) return toNum(given); const g = PPR.numText(given, { fr: ukFr() }), v = toNum(g); return isNaN(v) ? PPR.numOnly(given, { fr: ukFr() }) : v; }
 function mark(task, given){
   if (task.k === "mcq") return { ok: given === task.a };
   if (task.k === "tf") return { ok: given === task.a };
-  if (task.k === "num"){ const n = toNum(given); return { ok: !isNaN(n) && Math.abs(n - task.a) <= (task.tol || 1e-9), blank: String(given || "").trim() === "", bad: isNaN(n) }; }
+  if (task.k === "num"){ const n = numUK(given); return { ok: !isNaN(n) && Math.abs(n - task.a) <= (task.tol || 1e-9), blank: String(given || "").trim() === "", bad: isNaN(n) }; }
   if (task.k === "text"){
     let g = clean(given); const pre = clean(task.prefix || ""); if (pre && g.startsWith(pre)) g = g.slice(pre.length).trim();
     g = g.replace(/\s*\/\s*/g, "/");
@@ -826,7 +829,7 @@ function wireAnswer(task){
 function check(s, t, r, i, task, isRetry, list, pos){
   if (pick == null || (typeof pick === "string" && !pick.trim())) return toast("Answer the task first.");
   const m = mark(task, pick);
-  if (task.k === "num" && m.bad) return toast("Type a number only, for example 12 or -3.5");
+  if (task.k === "num" && m.bad) return toast("Type a number, for example 12, -3.5 or twelve");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
   const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
   if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for exam papers (you have " + PPR.wallet(DB).pts + ")");
@@ -1095,12 +1098,34 @@ function ukStart(s, P){
 function ukMark(s, P, A, timedOut){
   if (A.stage !== "write") return; PPR.stop();
   const qs = ukQs(P); A.res = {};
-  qs.forEach(q => { const r = UK_EXAM.assess(q, A.ans[q.key] || ""), lose = r.got ? Math.min(r.got, PPR.deduct(q.m, A.qms[q.key], q.allow).lose) : 0;
+  qs.forEach(q => { const r = ukAssess(q, A.ans[q.key] || "", s), lose = r.got ? Math.min(r.got, PPR.deduct(q.m, A.qms[q.key], q.allow).lose) : 0;
     A.res[q.key] = { got:r.got, lose, final: PPR.half(Math.max(0, r.got - lose)), m:q.m, hit:(r.hit || []).slice(0, 8), miss:(r.miss || []).slice(0, 8), note:r.note || "", blank:!!r.blank, writing:!!r.writing,
       S: r.S ? { c:r.S.c, good:r.S.good, fix:r.S.fix, tip:r.S.tip, tpl:r.S.tpl, wc:r.S.wc } : null }; });
   A.ms = Object.values(A.qms || {}).reduce((a, b) => a + b, 0);
   A.stage = "done"; A.timedOut = !!timedOut; A.doneAt = Date.now(); save();
   ukReport(s, P, A); Cloud.push();
+}
+function ukAssess(q, ans, s){
+  const r = UK_EXAM.assess(q, ans); if (q.k === "write" || !window.PPR || !String(ans || "").trim()) return r;
+  const o = { fr: /french/i.test(String(s || "")) }, one = q.k === "num" ? PPR.numOnly(ans, o) : NaN;
+  const alt = isFinite(one) ? String(one) : PPR.numText(ans, o); if (alt === ans) return r;
+  const r2 = UK_EXAM.assess(q, alt); if (r2.got > r.got){ r2.S = r.S; return r2; } return r;
+}
+/* question feedback (29 Nov 2026): the correct answer expected and exactly what went wrong */
+const ukVal = q => /^[$£€]$/.test(q.unit || "") ? q.unit + PPR.fmtNum(q.v) : PPR.fmtNum(q.v) + (q.unit ? " " + q.unit : "");
+function ukExpected(q){ return q.k === "num" ? "Answer: " + ukVal(q) + (q.a ? "\n" + q.a : "") : String(q.a || ""); }
+function ukWhy(q, A){
+  const r = (A.res || {})[q.key] || {}, a = String(A.ans[q.key] || "").trim(), why = [];
+  if (!a) return ["You didn't write an answer, so no marks could be given. Always write something: even one correct point earns a mark."];
+  if (q.k === "num" && (r.got || 0) < q.m){ const vals = PPR.nums(a), last = vals[vals.length - 1];
+    if (!vals.length) why.push(`This needs a number answer: ${ukVal(q)}. Your answer has no number in it (digits like 12 or words like "twelve" both count).`);
+    else if (!PPR.sameNum(last, q.v, q.tol)) why.push(`Your final answer was ${PPR.fmtNum(last)}, but the correct answer is ${ukVal(q)}.`); }
+  if (r.note) why.push(r.note);
+  (r.miss || []).filter(x => !/^Final answer:/.test(x)).forEach(x => why.push((r.writing ? "" : "Missing: ") + x));
+  if (r.S && (r.S.fix || []).length) why.push("Structure: " + r.S.fix.join(" "));
+  if (r.lose) why.push(`−${r.lose} mark${r.lose === 1 ? "" : "s"} for going over this question's time (${PPR.fmtMin(q.allow)} allowed, ${PPR.fmtMin((A.qms || {})[q.key] || 0)} used).`);
+  if (!why.length && (r.final || 0) < q.m) why.push("Not every mark point was in your answer. Compare it with the correct answer.");
+  return why;
 }
 function ukSweep(){ if (!window.PPR || !window.UK_EXAM) return; const act = ukActive(); if (act && act.A.deadline && Date.now() > act.A.deadline) ukMark(act.s, act.P, act.A, true); }
 function ukResult(P, A){
@@ -1171,11 +1196,12 @@ function ukRenderResult(s, P, A){
   const fb = q => { const r = (A.res || {})[q.key] || {}; return `<div class="exq"><div class="row" style="justify-content:space-between;align-items:baseline"><b>Question ${q.n}</b><span class="pill ${r.final === q.m ? "ok" : r.final ? "warn" : "bad"}">${r.final || 0}/${q.m}${r.lose ? ` (−${r.lose} time)` : ""}</span></div>
     <p class="muted small">${esc(q.t)}</p><p style="white-space:pre-wrap;margin:6px 0">${esc(q.q)}</p>
     <div class="example" dir="auto" style="margin-top:4px"><b>Your answer</b>\n${String(A.ans[q.key] || "").trim() ? esc(A.ans[q.key]) : "(no answer)"}</div>
-    ${r.note ? `<p class="small"><b>Note:</b> ${esc(r.note)}</p>` : ""}
+    ${r.note && (r.final || 0) >= q.m ? `<p class="small"><b>Note:</b> ${esc(r.note)}</p>` : ""}
     ${(r.hit || []).length ? `<p class="small" style="margin-top:6px"><b>✅ What earned marks</b></p><ul class="ideas">${r.hit.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
-    ${r.final < q.m && (r.miss || []).length ? `<p class="small" style="margin-top:6px"><b>➕ To gain more marks</b></p><ul class="ideas">${r.miss.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
-    ${r.S && (r.S.fix || []).length ? `<p class="small"><b>🧱 Structure:</b> ${esc(r.S.fix.join(" "))}<br><span class="muted">${esc(r.S.tip)}</span></p>` : ""}
-    <details style="margin-top:6px"><summary class="small" style="font-weight:800;cursor:pointer">📗 Model answer</summary><p class="small" style="white-space:pre-wrap;margin-top:6px">${esc(q.a)}</p></details></div>`; };
+    ${(r.final || 0) < q.m && r.S && r.S.tip ? `<p class="small muted" style="margin-top:6px">🧱 ${esc(r.S.tip)}</p>` : ""}
+    ${(r.final || 0) < q.m ? `<div class="example" dir="auto" style="margin-top:6px;border-left-color:var(--ok)"><b>✅ Correct answer expected</b>\n${esc(ukExpected(q))}</div>
+      <p class="small" style="margin-top:6px"><b>❌ What went wrong</b></p><ul class="ideas">${ukWhy(q, A).map(h => `<li>${esc(h)}</li>`).join("")}</ul>`
+    : `<details style="margin-top:6px"><summary class="small" style="font-weight:800;cursor:pointer">📗 Model answer</summary><p class="small" style="white-space:pre-wrap;margin-top:6px">${esc(q.a)}</p></details>`}</div>`; };
   $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
   <div class="card stack" style="border-top:6px solid ${SUB.colour}">
     <div><div class="eyebrow">Exam practice · Attempt ${A.n} · Marked</div><h1>📄 ${esc(P.title)}</h1></div>
@@ -1186,7 +1212,8 @@ function ukRenderResult(s, P, A){
         <span class="bar" style="height:10px"><i style="width:${R.pct}%;background:${col}"></i></span></div></div>
     <div class="card" style="border-left:6px solid var(--ok)"><h3 style="margin:0 0 6px">⭐ What went well</h3><ul class="ideas" style="margin:0">${R.well.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Keep going: every paper helps.</li>"}</ul></div>
     <div class="card" style="border-left:6px solid var(--bad)"><h3 style="margin:0 0 6px">🎯 Areas to develop</h3><ul class="ideas" style="margin:0">${R.dev.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Excellent work.</li>"}</ul></div>
-    <details><summary style="cursor:pointer;font-weight:800">👁 Question-by-question feedback</summary><div class="stack" style="margin-top:8px">${R.qs.map(fb).join("")}</div></details>
+    ${R.qs.some(q => ((A.res || {})[q.key] || {}).final < q.m) ? `<div class="stack" style="gap:8px"><h3 style="margin:6px 0 0">❌ Where you lost marks</h3><p class="muted small" style="margin:0">For each one: your answer, the correct answer expected and what went wrong.</p>${R.qs.filter(q => ((A.res || {})[q.key] || {}).final < q.m).map(fb).join("")}</div>` : ""}
+    <details><summary style="cursor:pointer;font-weight:800">👁 Every question</summary><div class="stack" style="margin-top:8px">${R.qs.map(fb).join("")}</div></details>
     <div class="row"><button class="btn red" id="ukAgain">📄 Try this paper again</button>${st.att.length > 1 ? `<span class="muted small">Earlier attempts: ${st.att.filter(x => x.stage === "done" && x.n !== A.n).map(x => { const r = ukResult(P, x); return `<a href="#" data-att="${x.n}">#${x.n}: grade ${r.g || "U"} (${r.pct}%)</a>`; }).join(" · ")}</span>` : ""}</div>
   </div>
   <div style="margin-top:14px">${PPR.overviewHTML(DB, s, SUB.name, null, "uk", tn => { const T2 = SUB.topics.find(x => x.title.toLowerCase() === String(tn).toLowerCase()); return T2 ? `<a href="#" data-goto="${T2.id}">📘 Learn page</a> · ` : ""; })}</div>`;
@@ -1199,11 +1226,11 @@ function ukReport(s, P, A){
   const R = ukResult(P, A);
   PPR.add(DB, { id: "uk|" + s + "|" + P.id + "|" + A.n, at: A.doneAt || Date.now(), sys:"uk", s, sname: S[s].name, t: P.id, tname: P.title, pct: R.pct, got: R.got, max: R.max, grade: R.g, ms: A.ms || 0, ded: R.ded, timedOut: !!A.timedOut,
     tp: Object.entries(R.byT).map(([t, b]) => ({ t, got: PPR.half(b.got), max: b.m, ded: PPR.half(b.ded) })) });
-  const lost = R.qs.filter(q => ((A.res || {})[q.key] || {}).final < q.m).map(q => { const r = A.res[q.key]; return { q: ("Q" + q.n + " (" + q.t + ", " + r.final + "/" + q.m + (r.lose ? ", −" + r.lose + " time" : "") + "): " + q.q).slice(0, 120), right: String((r.miss || []).slice(0, 3).join("; ")).slice(0, 160), given: String(A.ans[q.key] || "").slice(0, 80), unsure:false, fixed:false }; });
+  const lost = R.qs.filter(q => ((A.res || {})[q.key] || {}).final < q.m).map(q => { const r = A.res[q.key]; return { q: ("Q" + q.n + " (" + q.t + ", " + r.final + "/" + q.m + " marks" + (r.lose ? ", −" + r.lose + " time" : "") + "): " + q.q).slice(0, 220), right: ukExpected(q).slice(0, 500), given: String(A.ans[q.key] || "").trim().slice(0, 500) || "(no answer)", why: ukWhy(q, A).join("\n").slice(0, 500), unsure:false, fixed:false }; });
   const data = { course:"uk", year: S[s].year, revision: !!S[s].revision, student: AUTHD.name, subject: S[s].name, sid: s, topic: "Exam practice · " + P.title + " · Grade " + (R.g || "U") + " (" + R.pct + "%)", tid: "paper-" + P.id + "-" + A.n, round: A.n, level: "", strand: P.info,
     grade: PPR.gradeText("uk", R.g), gradeWord: PPR.gradeWord("uk", R.g), ded: R.ded, timedOut: !!A.timedOut,
     score: R.pct, right: R.got, n: R.max, lv: 0, effort: Math.max(0, Math.round(100 * R.qs.filter(q => String(A.ans[q.key] || "").trim()).length / R.qs.length - R.ded * 4 - (A.timedOut ? 10 : 0))), focus: 100, mins: Math.max(1, Math.round((A.ms || 0) / 60000)), secs: Math.round((A.ms || 0) / 1000), got: 0, unsure: 0, need: 0, retry: false, fixed: 0,
-    well: R.well.map(x => x.slice(0, 120)), improve: lost.slice(0, 8), hints: PPR.hintsUsed(A), solutions: 0, totalMs: totals().ms, progress: progressAll(), paper: true,
+    well: R.well.map(x => x.slice(0, 120)), dev: R.dev.map(x => x.slice(0, 220)), improve: lost.slice(0, 20), hints: PPR.hintsUsed(A), solutions: 0, totalMs: totals().ms, progress: progressAll(), paper: true,
     topics: Object.entries(R.byT).map(([t, b]) => t + ": " + PPR.half(b.got) + "/" + b.m) };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
@@ -1246,7 +1273,7 @@ let READY = false;
   try { ukSweep(); if (window.PPR && PPR.monthlyDue(DB, data => { DB.reports.push(Object.assign({ at: Date.now() }, data)); try { SDC.studyReport(ACCT, Object.assign({ course:"uk", year: 0, student: AUTHD.name, totalMs: totals().ms }, data)); } catch(e){} })) save(); } catch(e){}
   if (Cloud.on) Cloud.push();
 })();
-window.__study = { ukActive, ukResult, ukMark, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
+window.__study = { ukActive, ukResult, ukMark, ukAssess, ukWhy, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
 };
 </script>
 <script>

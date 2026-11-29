@@ -420,10 +420,15 @@ function study_(p){
   const h = escH_, num = v => Math.max(0, Math.round(+v || 0));
   const name = String(p.n || "").slice(0, 80) || String(p.e || "").slice(0, 120) || "Student";
   const score = num(d.score), effort = num(d.effort), mins = num(d.mins), col = score >= 70 ? "#1E8A55" : score >= 50 ? "#B26A00" : "#C0283A";
-  const li = a => (a || []).slice(0, 8).map(x => "<li style=\"margin-bottom:4px\">" + x + "</li>").join("");
+  const li = (a, n) => (a || []).slice(0, n || 8).map(x => "<li style=\"margin-bottom:4px\">" + x + "</li>").join("");
   const well = li((d.well || []).map(q => h(String(q).slice(0, 140))));
-  const imp = li((d.improve || []).map(x => !x.right && !x.given && !x.unsure ? h(String(x.q || "").slice(0, 200)) : h(String(x.q || "").slice(0, 140)) + '<br><span style="color:#5B6782;font-size:13px">' +
+  /* past papers (29 Nov 2026): every question that lost marks, with the student's answer, the correct answer expected and what went wrong */
+  const box = (label, text, bg) => '<div style="margin-top:6px;font-size:13px"><b>' + label + '</b><div style="white-space:pre-wrap;background:' + bg + ';border-radius:8px;padding:6px 10px;margin-top:2px">' + h(String(text || "—").slice(0, 700)) + '</div></div>';
+  const imp = d.paper ? li((d.improve || []).map(x => '<b>' + h(String(x.q || "").slice(0, 260)) + '</b>' + (x.why || x.given || x.right ? box("Your answer", x.given || "(no answer)", "#FBE5E8") + box("Correct answer expected", x.right, "#E3F4EA") + (x.why ? box("What went wrong", x.why, "#FFF2DC") : "") : "")), 25)
+    : li((d.improve || []).map(x => !x.right && !x.given && !x.unsure ? h(String(x.q || "").slice(0, 200)) : h(String(x.q || "").slice(0, 140)) + '<br><span style="color:#5B6782;font-size:13px">' +
     (x.unsure ? "Right, but not confident yet. " : "Answered: " + h(String(x.given || "—").slice(0, 80)) + ". ") + "Correct: <b>" + h(String(x.right || "").slice(0, 80)) + "</b>" + (x.fixed ? " · fixed on retry ✓" : "") + "</span>"));
+  /* past papers: the general areas to develop (topics, time, blanks) above the question-by-question list */
+  const devHtml = d.paper && (d.dev || []).length ? '<ul style="padding-left:18px;margin:0 0 8px">' + li((d.dev || []).map(x => h(String(x).slice(0, 240))), 10) + '</ul>' : "";
   const cell = (label, value, c) => '<td style="padding:10px;text-align:center;background:#F3F5F9;border-radius:8px"><div style="font-size:22px;font-weight:bold;color:' + (c || "#16223A") + '">' + value + '</div><div style="font-size:11px;color:#5B6782;text-transform:uppercase;letter-spacing:.05em">' + label + '</div></td>';
   const uk = d.course === "uk" && (+d.year === 8 || +d.year === 10), yr = uk ? "Year " + (+d.year) + " · " : "";
   const adv = uk ? advice_(d) : null;
@@ -434,7 +439,7 @@ function study_(p){
     (d.retry ? '<p>On the retry they fixed <b>' + num(d.fixed) + '</b> of their mistakes.</p>' : '') + paperExtra_(d) +
     '<p style="color:#5B6782;font-size:13px">Self-rating: 😀 got it ' + num(d.got) + ' · 🤔 partly ' + num(d.unsure) + ' · 😟 need help ' + num(d.need) + '. Focus ' + num(d.focus) + '% (real working time compared with about 40 seconds a task). Total Study Plus work time so far: ' + num((+d.totalMs || 0) / 60000) + ' min.</p>' +
     '<h3 style="color:#1E8A55;font-size:16px;margin:16px 0 6px">What went well</h3>' + (well ? '<ul style="padding-left:18px;margin:0">' + well + '</ul>' : '<p style="color:#5B6782">No tasks were both correct and rated "I\'ve got it" this time.</p>') +
-    '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">What to improve</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">No knowledge gaps in this topic.</p>') + advHtml +
+    '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">What to improve</h3>' + devHtml + (imp ? (d.paper ? '<p style="margin:8px 0 4px"><b>Question by question</b></p>' : '') + '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : devHtml ? '' : '<p style="color:#5B6782">No knowledge gaps in this topic.</p>') + advHtml +
     '<p style="color:#5B6782;font-size:13px;margin-top:16px">Effort = 60% score + 20% tasks finished + 20% focus. Full history: staff dashboard → ✦ Study Plus.</p>' +
     '<p><a href="' + SITE + 'admin.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open the staff dashboard</a></p>');
   MailApp.sendEmail({ to: STUDY_TO, name: "SISD Design and Computing", subject: (uk ? "Study Plus UK · " + yr : "Study Plus: ") + name + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%" + (d.retry ? " (retry)" : ""), htmlBody: body });
@@ -447,7 +452,7 @@ function study_(p){
       '<p><b>' + h(who) + '</b> ' + (d.retry ? 'fixed mistakes in' : 'finished') + ' <b>' + h(d.subject) + ': ' + h(d.topic) + '</b>.</p>' +
       '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' + cell("Score", score + "%", col) + cell(d.paper ? "Marks" : "Right first time", num(d.right) + "/" + num(d.n)) + cell("Work time", mins + " min") + cell("Effort", effort + "%") + '</tr></table>' +
       advHtml +
-      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Questions to look at again</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">None: brilliant!</p>') +
+      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Questions to look at again</h3>' + devHtml + (imp ? (d.paper ? '<p style="margin:8px 0 4px"><b>Question by question</b></p>' : '') + '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : devHtml ? '' : '<p style="color:#5B6782">None: brilliant!</p>') +
       progressTable_(d));
     if (UK_PROGRESS_TO !== to) studentMail_(UK_PROGRESS_TO, "Study Plus UK progress · Year " + (+d.year) + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%", pbody, { name: "Study Plus" });
   }
@@ -458,7 +463,7 @@ function study_(p){
       '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' + cell("Score", score + "%", col) + cell(d.paper ? "Marks" : "Right first time", num(d.right) + "/" + num(d.n)) + cell("Work time", mins + " min") + cell("Hints used", num(d.hints)) + '</tr></table>' +
       advHtml +
       '<h3 style="color:#1E8A55;font-size:16px;margin:16px 0 6px">What went well</h3>' + (well ? '<ul style="padding-left:18px;margin:0">' + well + '</ul>' : '<p style="color:#5B6782">Keep going: next time aim to get some right and rate them "I\'ve got it".</p>') +
-      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Questions to look at again</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">None: brilliant!</p>') +
+      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Questions to look at again</h3>' + devHtml + (imp ? (d.paper ? '<p style="margin:8px 0 4px"><b>Question by question</b></p>' : '') + '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : devHtml ? '' : '<p style="color:#5B6782">None: brilliant!</p>') +
       (to === UK_PROGRESS_TO ? progressTable_(d) : "") +
       '<p><a href="' + SITE + 'uk.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Back to Study Plus</a></p>');
     studentMail_(to, "Your Study Plus results · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%", sbody, { name: "Study Plus" });
@@ -471,7 +476,7 @@ function study_(p){
       '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' + cell("Score", score + "%", col) + cell(d.monthly ? "Papers" : d.paper ? "Marks" : "Right first time", num(d.right) + (d.monthly ? "" : "/" + num(d.n))) + cell("Work time", mins + " min") + cell("Effort", effort + "%") + '</tr></table>' +
       paperExtra_(d) +
       '<h3 style="color:#1E8A55;font-size:16px;margin:16px 0 6px">What went well</h3>' + (well ? '<ul style="padding-left:18px;margin:0">' + well + '</ul>' : '<p style="color:#5B6782">Keep going.</p>') +
-      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Areas to develop</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">None this time: brilliant!</p>'));
+      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Areas to develop</h3>' + devHtml + (imp ? (d.paper ? '<p style="margin:8px 0 4px"><b>Question by question</b></p>' : '') + '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : devHtml ? '' : '<p style="color:#5B6782">None this time: brilliant!</p>'));
     studentMail_(IB_RESULTS_TO, "Study Plus (IB) · " + who + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%", fbody, { name: "Study Plus" });
   }
   return { ok: true, sent: true };

@@ -23,6 +23,101 @@ R.deduct = (mk, usedMs, allowMs) => {
 R.half = v => Math.round(v * 2) / 2;
 R.fmtMin = ms => { const m = Math.max(0, Math.round(ms / 1000)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
 
+/* ---------- numbers (29 Nov 2026): a number answer counts whether it is typed as digits or written in words ----------
+   R.numText("minus twenty-five point five") → "-25.5"; "three quarters" → "3/4"; "one hundred and two" → "102";
+   French words too ("soixante-dix-sept" → "77"), Arabic-Indic digits (٣ → 3) and ½ ¼ ¾.
+   R.nums(text) → every number in the text, in order; R.numOnly(text) → the value when the answer is just one number
+   (a unit after it is fine), otherwise NaN. */
+const NW = { zero:0, nought:0, nil:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16, seventeen:17, eighteen:18, nineteen:19,
+  twenty:20, thirty:30, forty:40, fourty:40, fifty:50, sixty:60, seventy:70, eighty:80, ninety:90, dozen:12,
+  deux:2, trois:3, quatre:4, cinq:5, sept:7, huit:8, neuf:9, dix:10, onze:11, douze:12, treize:13, quatorze:14, quinze:15, seize:16, vingt:20, vingts:20, trente:30, quarante:40, cinquante:50, soixante:60 };
+const NW_FR1 = { un:1, une:1 };
+const NBIG = { hundred:100, hundreds:100, cent:100, cents:100, thousand:1000, thousands:1000, mille:1000, million:1e6, millions:1e6, billion:1e9, billions:1e9, milliard:1e9, milliards:1e9 };
+const NFRAC = { half:2, halves:2, third:3, thirds:3, quarter:4, quarters:4, fourth:4, fourths:4, fifth:5, fifths:5, sixth:6, sixths:6, seventh:7, sevenths:7, eighth:8, eighths:8, ninth:9, ninths:9, tenth:10, tenths:10, hundredth:100, hundredths:100, demi:2, demie:2, tiers:3, quart:4, quarts:4 };
+const NNEG = { minus:1, negative:1, moins:1 }, NPOINT = { point:1, virgule:1 }, NDIG = s => s === "oh" ? 0 : NW[s] != null && NW[s] < 10 ? NW[s] : null;
+const VULGAR = { "½":"1/2", "¼":"1/4", "¾":"3/4", "⅓":"1/3", "⅔":"2/3", "⅕":"1/5", "⅛":"1/8", "⅜":"3/8", "⅝":"5/8", "⅞":"7/8" };
+const fmtN = v => Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : String(+v.toFixed(6));
+R.fmtNum = fmtN;
+R.numText = (s, o) => {
+  o = o || {};
+  let t = String(s == null ? "" : s).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, d => "۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[−–—]/g, "-")
+    .replace(/(\d)\s*([½¼¾⅓⅔⅕⅛⅜⅝⅞])/g, (m, d, f) => d + " " + VULGAR[f]).replace(/[½¼¾⅓⅔⅕⅛⅜⅝⅞]/g, f => VULGAR[f]);
+  const low = w => w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const toks = []; t.replace(/[\p{L}\p{M}]+/gu, (w, i) => { toks.push({ w, l: low(w), i, e: i + w.length }); return w; });
+  if (!toks.length) return t;
+  const val = l => NW[l] != null ? NW[l] : o.fr && NW_FR1[l] != null ? NW_FR1[l] : l === "quatrevingt" || l === "quatrevingts" ? 80 : null;
+  const gap = (a, b) => t.slice(toks[a].e, toks[b].i);
+  const joins = (a, b) => b < toks.length && /^[\s-]+$/.test(gap(a, b));
+  const out = []; let i = 0;
+  while (i < toks.length){
+    let j = i, neg = false;
+    if (NNEG[toks[j].l] && joins(j, j + 1) && (val(toks[j + 1].l) != null || (toks[j + 1].l === "a" && NBIG[(toks[j + 2] || {}).l]))) { neg = true; j++; }
+    let total = 0, cur = 0, any = false, k = j, end = j - 1;
+    /* "quatre-vingt(s)" is one number (80) */
+    const v80 = x => toks[x] && toks[x].l === "quatre" && toks[x + 1] && /^vingts?$/.test(toks[x + 1].l) && /^-?\s*$/.test(gap(x, x + 1));
+    while (k < toks.length){
+      if (any && !joins(k - 1, k) && !(k === end + 1 && joins(end, k))) break;
+      let l = toks[k].l, v = val(l), step = 1;
+      if (v80(k)){ v = 80; step = 2; }
+      if (!any && (l === "a" || l === "an") && joins(k, k + 1) && NBIG[toks[k + 1].l]) { cur = 1; any = true; end = k; k++; continue; }
+      if (any && (l === "and" || l === "et") && joins(k, k + 1)){
+        const nv = val(toks[k + 1].l) != null ? val(toks[k + 1].l) : v80(k + 1) ? 80 : null;
+        const ok = l === "and" ? nv != null && nv < 100 && ((cur > 0 && cur % 100 === 0) || (cur === 0 && total > 0))
+          : nv != null && (nv === 1 || nv === 11) && cur % 100 >= 20 && cur % 10 === 0;
+        if (!ok) break; k++; continue;
+      }
+      if (v != null){
+        const rem = cur % 100, hy = any && /-/.test(gap(k - 1, k));
+        if (any && rem !== 0 && !((rem >= 20 && rem % 10 === 0 && v < 10) || ((rem === 60 || rem === 80) && v >= 10 && v < 20) || (hy && rem === 10 && v < 10))) break;
+        cur += v; any = true; end = k + step - 1; k += step; continue;
+      }
+      if (NBIG[l] && (any || l === "cent" || l === "mille")){
+        const b = NBIG[l];
+        if (b === 100){ if (cur >= 100) break; cur = (cur || 1) * 100; }
+        else { total += (cur || 1) * b; cur = 0; }
+        any = true; end = k; k++; continue;
+      }
+      break;
+    }
+    if (!any){ i++; continue; }
+    let num = fmtN(total + cur), last = end;
+    /* "point five", "virgule deux" */
+    if (NPOINT[(toks[last + 1] || {}).l] && joins(last, last + 1) && NDIG((toks[last + 2] || {}).l) != null && joins(last + 1, last + 2)){
+      let d = "", x = last + 2; while (x < toks.length && NDIG(toks[x].l) != null && joins(x - 1, x)){ d += NDIG(toks[x].l); x++; }
+      num += "." + d; last = x - 1;
+    }
+    /* "three quarters", "one half", "and a half" */
+    else if (NFRAC[(toks[last + 1] || {}).l] && joins(last, last + 1) && total + cur < 100){ num = fmtN(total + cur) + "/" + NFRAC[toks[last + 1].l]; last++; }
+    else if ((toks[last + 1] || {}).l === "and" && /^an?$/.test((toks[last + 2] || {}).l) && NFRAC[(toks[last + 3] || {}).l] && joins(last, last + 1) && joins(last + 1, last + 2) && joins(last + 2, last + 3)){
+      num = fmtN(total + cur + 1 / NFRAC[toks[last + 3].l]); last += 3; }
+    out.push({ i: toks[i].i, e: toks[last].e, s: (neg ? "-" : "") + num });
+    i = last + 1;
+  }
+  /* "a half", "a quarter" on their own */
+  for (let x = 0; x < toks.length - 1; x++){ if (/^(a|an|one)$/.test(toks[x].l) && NFRAC[toks[x + 1].l] && joins(x, x + 1) && !out.some(r => toks[x].i >= r.i && toks[x].i < r.e))
+    out.push({ i: toks[x].i, e: toks[x + 1].e, s: "1/" + NFRAC[toks[x + 1].l] }); }
+  out.sort((a, b) => b.i - a.i).forEach(r => { t = t.slice(0, r.i) + r.s + t.slice(r.e); });
+  /* "minus 4", "negative 7" */
+  return t.replace(/\b(minus|negative|moins)\s+(?=\d)/gi, "-");
+};
+const NUM_RE = /(?<![\d.)]\s*)(-?\d+)\s+(\d+)\s*\/\s*(\d+)(?![\d.])|(?<![\d.)]\s*)(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)(?![\d.])|(?<![\d.)]\s*)(-?\d*\.?\d+)|(?<=[\d)]\s*-\s*)(\d*\.?\d+)/g;
+const numPrep = (s, o) => R.numText(s, o).replace(/(\d),(\d{3}),(\d{3})(?![\d,])/g, "$1$2$3").replace(/(\d),(\d{3})(?![\d,])/g, "$1$2").replace(/(^|[^\d)])-\s+(?=\d)/g, "$1-");
+R.nums = (s, o) => { const out = []; numPrep(s, o).replace(NUM_RE, (m, a, b, c, d, e, f, g) => {
+  if (a != null){ const v = Math.abs(+a) + (+b) / (+c); if (+c) out.push(+a < 0 || /^-/.test(a) ? -v : v); }
+  else if (d != null){ if (+e) out.push(+d / +e); }
+  else if (f != null) out.push(+f);
+  else out.push(+g);
+  return m; }); return out.filter(v => isFinite(v)); };
+R.numOnly = (s, o) => { const t = numPrep(s, o).trim().replace(/^(-?\d+),(\d{1,2})(?=\D*$)/, "$1.$2").replace(/^[a-z]\s*=\s*/i, "").replace(/^(=|answer\s*:?|the answer is|it is|it's)\s*/i, "");
+  const v = R.nums(t, o); if (v.length !== 1) return NaN;
+  const rest = t.replace(NUM_RE, "").replace(/\s+/g, " ").trim();
+  return /\d/.test(rest) || rest.split(" ").length > 3 ? NaN : v[0]; };
+/* the same number? Also accepts a sensibly rounded answer (3.33 for 3.3333…) */
+R.sameNum = (g, want, tol) => { if (!isFinite(g) || !isFinite(want)) return false; const t = tol || 1e-6 * Math.max(1, Math.abs(want));
+  if (Math.abs(g - want) <= t) return true;
+  const dp = (String(g).split(".")[1] || "").length, wdp = (fmtN(want).split(".")[1] || "").length;
+  return dp >= 1 && wdp > dp && Math.abs(g - want) <= 0.5 * Math.pow(10, -dp) + 1e-9; };
+
 /* ---------- grades ---------- */
 R.gradeIB = pct => pct >= 90 ? 8 : pct >= 80 ? 7 : pct >= 65 ? 6 : pct >= 50 ? 5 : pct >= 35 ? 4 : pct >= 20 ? 3 : pct >= 10 ? 2 : pct > 0 ? 1 : 0;
 R.gradeUK = pct => pct >= 85 ? 9 : pct >= 75 ? 8 : pct >= 65 ? 7 : pct >= 57 ? 6 : pct >= 50 ? 5 : pct >= 42 ? 4 : pct >= 32 ? 3 : pct >= 22 ? 2 : pct >= 10 ? 1 : 0;

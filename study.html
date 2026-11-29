@@ -12,7 +12,7 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
-<script src="pp-rules.js?v=20261129d"></script>
+<script src="pp-rules.js?v=20261129e"></script>
 <script src="study/sealed.js?v=20261125a"></script>
 <script src="study/papers.js?v=20261128a"></script>
 <style>
@@ -453,11 +453,11 @@ const strip = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
 const clean = s => String(s || "").toLowerCase().replace(/[’`]/g, "'").replace(/[−–]/g, "-").replace(/\s+/g, " ").trim().replace(/[.!]$/, "").replace(/\s*([(),])\s*/g, "$1");
 function toNum(v){ const t = String(v || "").trim().replace(/[−–—]/g, "-").replace(/\s/g, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[a-z%°²³]+$/i, ""); if (!/^-?\d*\.?\d+$/.test(t)) return NaN; return parseFloat(t); }
 /* numbers: also accept fractions (3/8, 1 1/2) and, for probability answers, percentages (37.5%) */
-function numOf(task, given){ const g = String(given || "").trim().replace(/[−–—]/g, "-").replace(/÷/g, "/");
+function numOf(task, given){ const g = String(window.PPR ? PPR.numText(given, { fr: VIEW && VIEW.s === "french" }) : given || "").trim().replace(/[−–—]/g, "-").replace(/÷/g, "/");
   let m = /^(-?\d+)\s+(\d+)\s*\/\s*(\d+)$/.exec(g); if (m && +m[3]) return (+m[1] < 0 ? -1 : 1) * (Math.abs(+m[1]) + (+m[2]) / (+m[3]));
   m = /^(-?\d*\.?\d+)\s*\/\s*(\d*\.?\d+)$/.exec(g); if (m && +m[2]) return (+m[1]) / (+m[2]);
   if (task.prob){ m = /^(-?\d*\.?\d+)\s*%$/.exec(g); if (m) return (+m[1]) / 100; }
-  return toNum(given); }
+  const v = toNum(g); return isNaN(v) && window.PPR ? PPR.numOnly(given, { fr: VIEW && VIEW.s === "french" }) : v; }
 function mark(task, given){
   if (task.k === "mcq") return { ok: given === task.a };
   if (task.k === "tf") return { ok: given === task.a };
@@ -724,7 +724,7 @@ function wireAnswer(task){
 function check(s, t, r, i, task, isRetry, list, pos){
   if (pick == null || (typeof pick === "string" && !pick.trim())) return toast("Answer the task first.");
   const m = mark(task, pick);
-  if (task.k === "num" && m.bad) return toast("Type a number only, for example 12 or -3.5");
+  if (task.k === "num" && m.bad) return toast("Type a number, for example 12, -3.5 or twelve");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
   const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
   if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for past papers (you have " + PPR.wallet(DB).pts + ")");
@@ -1080,7 +1080,7 @@ function ppWords(v){ return ppNorm(v).split(/[^\p{L}\p{N}'.%-]+/u).map(w => w.re
 function ppAuto(point, ans){
   const A = ppNorm(ans); if (!A.trim()) return false;
   if (/^method or working shown$/i.test(point)) return /\d/.test(A) && /[=×x*+÷\/−-]/.test(A.replace(/^\s*-?\d+(?:[.,]\d+)?\s*$/, "")) && A.replace(/\s/g, "").length >= 5;
-  if (point[0] === "#"){ const want = toNum(point.slice(1)); if (want == null) return A.includes(ppNorm(point.slice(1))); return (A.match(/-?\d+(?:[.,]\d+)?/g) || []).some(x => { const g = toNum(x); return g != null && Math.abs(g - want) < 1e-6 * Math.max(1, Math.abs(want)); }); }
+  if (point[0] === "#"){ const want = ppWant(point); if (!isFinite(want)) return A.includes(ppNorm(point.slice(1))); return PPR.nums(ans, ppNumOpt()).some(g => PPR.sameNum(g, want)) || PPR.sameNum(PPR.numOnly(ans, ppNumOpt()), want); }
   const quotes = [...point.matchAll(/['‘“"«]([^'’”"»]{1,60})['’”"»]/g)].map(m => m[1]).filter(q => q.trim().length > 0);
   if (quotes.length){ const anyOf = /['’”"»]\s+or\s+['‘“"«]/i.test(point); return quotes[anyOf ? "some" : "every"](q => { const n = ppNorm(q).replace(/\s*\+\s*.*$/, "").trim(); if (!n) return true; const num = toNum(n); if (num != null && /^[\d.,\/-]+$/.test(n)) return ppAuto("#" + n, ans) || A.includes(n);
     return A.replace(/\s+/g, " ").includes(n.replace(/\s+/g, " ")) || (n.split(" ").length > 1 && n.split(" ").filter(w => w.length > 2).every(w => A.includes(w))); }); }
@@ -1090,9 +1090,41 @@ function ppAuto(point, ans){
   const hit = keys.filter(k => /^\d/.test(k) ? A.includes(k) : aw.some(w => w.startsWith(stem(k)) || k.startsWith(w.slice(0, Math.max(4, w.length - 2))) && w.length > 3)).length;
   return hit / keys.length >= (/^a correct reason:/i.test(point) ? 0.4 : keys.length > 4 ? 0.5 : 0.6);
 }
+/* the number a "#" mark point wants (digits, a fraction or a decimal), or NaN */
+function ppWant(point){ const w = String(point || "").replace(/^#/, ""), n = toNum(w); if (!isNaN(n)) return n; const v = PPR.nums(w); return v.length === 1 ? v[0] : NaN; }
+const ppNumOpt = () => ({ fr: !!(VIEW && VIEW.s === "french") });
 function ppRaw(q, P){ const t = P.tick[q.key] || []; return Math.min(q.mk, t.filter(Boolean).length); }
 function ppLose(q, P){ const raw = ppRaw(q, P); if (!raw) return 0; return Math.min(raw, PPR.deduct(q.mk, (P.qms || {})[q.key], q.allow).lose); }
 function ppMarks(q, P){ return Math.max(0, PPR.half(ppRaw(q, P) - ppLose(q, P))); }
+/* question feedback (29 Nov 2026): the student's answer, the correct answer expected and exactly what went wrong */
+function ppExpected(q){
+  const np = q.p.find(x => x[0] === "#"), opt = q.opts && q.ai != null ? `${"ABCDEF"[q.ai]}) ${q.opts[q.ai]}` : "";
+  const m0 = String(q.m || "").trim(), lead = np ? (m0.startsWith(np.slice(1)) ? "" : "Answer: " + np.slice(1)) : opt ? "Answer: " + opt : "";
+  return (lead ? lead + "\n" : "") + String(q.m || "");
+}
+function ppWhy(q, P){
+  const a = String(P.ans[q.key] || "").trim(), tk = P.tick[q.key] || [], why = [], got = ppMarks(q, P), lose = ppLose(q, P);
+  if (!a) return ["You didn't write an answer, so no marks could be given. Always write something: even one correct point earns a mark."];
+  q.p.forEach((pt, i) => {
+    if (tk[i]) return;
+    if (pt[0] === "#"){ const want = ppWant(pt), vals = PPR.nums(a, ppNumOpt());
+      if (!isFinite(want)) why.push(`The answer expected is ${pt.slice(1)}, and it isn't in your answer.`);
+      else if (vals.some(g => PPR.sameNum(g, want))) why.push(`Your answer does include ${PPR.fmtNum(want)}, but this mark point was left unticked when you checked. Make the correct number your final answer.`);
+      else if (!vals.length) why.push(`This needs a number answer: ${PPR.fmtNum(want)}. Your answer has no number in it (digits like 12 or words like "twelve" both count).`);
+      else why.push(`You gave ${PPR.fmtNum(vals[vals.length - 1])}${vals.length > 1 ? " as your final number" : ""}, but the correct answer is ${PPR.fmtNum(want)}. Check each step of your working again.`);
+      return; }
+    if (/^method or working shown$/i.test(pt)){ why.push("You didn't show your working. Write each step (for example 3 × 4 = 12), not just the final answer: the working earns a mark of its own."); return; }
+    if (/^a correct reason:/i.test(pt)){ const r = pt.replace(/^a correct reason:\s*/i, "").trim(); why.push(r ? `Your reason was missing or not correct. The reason expected: ${r}` : "Your answer needed a reason (use 'because…')."); return; }
+    const qt = [...pt.matchAll(/['‘“"«]([^'’”"»]{1,80})['’”"»]/g)].map(m => m[1]);
+    if (qt.length === 1 && pt.trim().replace(/^states?\s+/i, "").replace(/^['‘“"«]|['’”"»]$/g, "") === qt[0]){
+      if (q.opts && q.ai != null) why.push(`The correct option is ${"ABCDEF"[q.ai]}) ${q.opts[q.ai]}. Your answer didn't give it.`);
+      else why.push(`The correct answer is "${qt[0]}", and it isn't in your answer${/^\S+$/.test(qt[0]) ? " (check the spelling too)" : ""}.`); return; }
+    why.push("Missing point: " + pt);
+  });
+  if (lose) why.push(`−${lose} mark${lose === 1 ? "" : "s"} for going over this question's time (${PPR.fmtMin(q.allow)} allowed, ${PPR.fmtMin((P.qms || {})[q.key] || 0)} used).`);
+  if (!why.length && got < q.mk) why.push("Not every mark point was in your answer. Compare it with the correct answer below.");
+  return why;
+}
 const PP_GRADE = pct => PPR.gradeIB(pct);
 const PP_WORD = g => ["Not yet assessed", "Limited", "Limited", "Adequate", "Adequate", "Substantial", "Substantial", "Excellent", "Excellent"][g];
 const PP_TERMS = { calculate:"Calculate", work:"Calculate", find:"Calculate", solve:"Calculate", explain:"Explain", describe:"Describe", outline:"Outline", state:"State", name:"State", define:"State",
@@ -1124,7 +1156,8 @@ function ppResult(s, t, P){
   if (P.timedOut) dev.push("The paper ran out of time and was marked as it stood. Answer every question briefly first, then come back to add detail.");
   const blank = qs.filter(q => !String(P.ans[q.key] || "").trim()).length;
   if (blank) dev.push(`${blank} question${blank > 1 ? "s were" : " was"} left blank. Always write something: you can still earn marks.`);
-  const miss = lost.map(q => ({ q: q.q, missing: q.p.filter((_, i) => !(P.tick[q.key] || [])[i]).map(x => x.replace(/^#/, "")).slice(0, 4), got: ppMarks(q, P), mk: q.mk }));
+  const miss = lost.map(q => ({ n: q.n, q: q.q, missing: q.p.filter((_, i) => !(P.tick[q.key] || [])[i]).map(x => x.replace(/^#/, "")).slice(0, 4), got: ppMarks(q, P), mk: q.mk,
+    given: String(P.ans[q.key] || "").trim(), expected: ppExpected(q), why: ppWhy(q, P) }));
   return { qs, max, got, pct, g, well: well.slice(0, 6), dev: dev.slice(0, 7), miss, pa, ma, pb, mb, ded, late };
 }
 /* ---------- the views ---------- */
@@ -1240,7 +1273,7 @@ function renderPaperResult(s, t, P){
     </div>
     <div class="card" style="background:var(--okbg);border-color:transparent"><h3 style="margin:0 0 6px">⭐ What went well</h3><ul class="ideas" style="margin:0">${R.well.map(x => `<li dir="auto">${esc(x)}</li>`).join("") || "<li>Keep going: every paper helps.</li>"}</ul></div>
     <div class="card" style="background:var(--warnbg);border-color:transparent"><h3 style="margin:0 0 6px">🎯 Areas to develop</h3><ul class="ideas" style="margin:0">${R.dev.map(x => `<li dir="auto">${esc(x)}</li>`).join("") || "<li>Excellent work. Try a new paper to keep it sharp.</li>"}</ul></div>
-    ${R.miss.length ? `<details><summary style="cursor:pointer;font-weight:800">Points you missed (${R.miss.length} question${R.miss.length > 1 ? "s" : ""})</summary><ul class="ideas" style="margin-top:8px">${R.miss.slice(0, 20).map(m => `<li dir="auto"><b>${esc(m.q.slice(0, 140))}</b> <span class="muted">(${m.got}/${m.mk})</span>${m.missing.length ? `<br><span class="muted small">Include: ${esc(m.missing.join("; "))}</span>` : ""}</li>`).join("")}</ul></details>` : ""}
+    ${R.miss.length ? `<div class="stack" style="gap:10px"><h3 style="margin:6px 0 0">❌ Where you lost marks (${R.miss.length} question${R.miss.length > 1 ? "s" : ""})</h3><p class="muted small" style="margin:0">For each one: your answer, the correct answer expected and what went wrong.</p>${R.miss.map(ppMissHTML).join("")}</div>` : ""}
     <div class="row"><button class="btn red" id="ppNew">📝 New past paper on this topic</button><button class="btn ghost" id="ppRev">👁 Review this paper</button><button class="btn ghost" id="ppTopic">✎ Topic tasks</button></div>
   </div>
   <div style="margin-top:14px">${PPR.overviewHTML(DB, s, SUB.name, SUB.topics.map(x => x.title), "ib", tn => { const T2 = SUB.topics.find(x => x.title === tn); return T2 ? `<a href="#" data-goto="${T2.id}">📘 Key knowledge and tasks</a> · ` : ""; })}</div>`;
@@ -1250,6 +1283,13 @@ function renderPaperResult(s, t, P){
   $("ppNew").onclick = () => { const N = ppBuild(s, t); go({ v:"paper", s, t, n:N.n }); };
   $("ppRev").onclick = () => renderPaperReview(s, t, P);
 }
+function ppMissHTML(m){
+  return `<div class="card stack" style="gap:6px;border-left:5px solid ${m.got ? "var(--warn)" : "var(--bad)"}">
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><b dir="auto" style="flex:1;min-width:0">Q${m.n}. ${esc(m.q)}</b><span class="pill ${m.got ? "warn" : "bad"}">${m.got}/${m.mk}</span></div>
+    <div class="small"><b>Your answer</b></div><div dir="auto" style="white-space:pre-wrap;background:var(--badbg);border-radius:10px;padding:8px 12px">${m.given ? esc(m.given) : `<span class="muted">(no answer)</span>`}</div>
+    <div class="small"><b>Correct answer expected</b></div><div dir="auto" style="white-space:pre-wrap;background:var(--okbg);border-radius:10px;padding:8px 12px">${esc(m.expected)}</div>
+    <div class="small"><b>What went wrong</b></div><ul class="ideas" style="margin:0">${m.why.map(w => `<li dir="auto">${esc(w)}</li>`).join("")}</ul></div>`;
+}
 function renderPaperReview(s, t, P){
   const SUB = S[s], T = topicOf(s, t), qs = ppQs(s, t, P);
   $("app").innerHTML = `<button class="back" id="bk">← Results</button>
@@ -1258,8 +1298,9 @@ function renderPaperReview(s, t, P){
     return `<div class="card stack" style="gap:8px;border-left:5px solid ${m === q.mk ? "var(--ok)" : m ? "var(--warn)" : "var(--bad)"}">
       <div class="row" style="justify-content:space-between;align-items:flex-start"><b dir="auto" style="flex:1;min-width:0">${i + 1}. ${esc(q.q)}</b><span class="pill ${m === q.mk ? "ok" : m ? "warn" : "bad"}">${m}/${q.mk}${ppLose(q, P) ? ` (−${ppLose(q, P)} time)` : ""}</span></div>
       <div dir="auto" style="white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px 12px">${String(P.ans[q.key] || "").trim() ? esc(P.ans[q.key]) : `<span class="muted">(no answer)</span>`}</div>
-      <div dir="auto" class="small"><b>Model answer:</b> ${esc(q.m)}</div>
-      <div class="small">${q.p.map((pt, j) => `<div dir="auto">${tk[j] ? "✅" : "⬜"} ${esc(pt.replace(/^#/, "Correct answer: "))}</div>`).join("")}</div></div>`; }).join("")}</div>`;
+      <div dir="auto" class="small" style="white-space:pre-wrap"><b>Correct answer expected:</b> ${esc(ppExpected(q))}</div>
+      <div class="small">${q.p.map((pt, j) => `<div dir="auto">${tk[j] ? "✅" : "⬜"} ${esc(pt.replace(/^#/, "Correct answer: "))}</div>`).join("")}</div>
+      ${m < q.mk ? `<div class="small"><b>What went wrong</b><ul class="ideas" style="margin:4px 0 0">${ppWhy(q, P).map(w => `<li dir="auto">${esc(w)}</li>`).join("")}</ul></div>` : ""}</div>`; }).join("")}</div>`;
   $("bk").onclick = () => renderPaperResult(s, t, P);
   window.scrollTo(0, 0);
 }
@@ -1273,7 +1314,8 @@ function ppReport(s, t, P){
     subject: S[s].name, sid: s, topic: T.title + " · Past paper " + P.n + " · Grade " + R.g + " (" + R.got + "/" + R.max + " marks)", tid: t + "~pp" + P.n, round: P.n, level: "Past paper", strand: T.strand,
     score: R.pct, right: R.got, n: R.max, lv: R.g, effort: Math.min(100, Math.round((P.ms || 0) / 60000 / PP_MIN * 100)), focus: 100,
     mins: Math.max(1, Math.round((P.ms || 0) / 60000)), secs: Math.round((P.ms || 0) / 1000), got: R.got, unsure: 0, need: R.miss.length, retry: false, fixed: 0,
-    well: R.well.map(x => x.slice(0, 120)), improve: R.miss.slice(0, 8).map(m => ({ q: m.q.slice(0, 120), right: m.missing.join("; ").slice(0, 80), given: "", unsure: false })),
+    well: R.well.map(x => x.slice(0, 120)), dev: R.dev.map(x => x.slice(0, 220)),
+    improve: R.miss.slice(0, 20).map(m => ({ q: ("Q" + m.n + " (" + m.got + "/" + m.mk + " marks): " + m.q).slice(0, 220), given: m.given.slice(0, 500) || "(no answer)", right: m.expected.slice(0, 500), why: m.why.join("\n").slice(0, 500), unsure: false })),
     hints: PPR.hintsUsed(P), solutions: 0, totalMs: totals().ms, paper: true };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
