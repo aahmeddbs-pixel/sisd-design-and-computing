@@ -378,6 +378,17 @@ const STUDY_TO = "aahmed.dbs@gmail.com";
 const UK_STUDENT_TO = { 8: "maira.mo.ahmed@gmail.com", 10: "mahamohamed27.a@gmail.com" };
 /* every Study Plus UK topic (Year 8 and Year 10) also goes here, with an overview of every subject's progress */
 const UK_PROGRESS_TO = "maira.mo.ahmed@gmail.com";
+/* Study Plus (IB): a copy of every result (finished topics, past papers, monthly reports) also goes here (29 Nov 2026) */
+const IB_RESULTS_TO = "nasrin.suleiman@gmail.com";
+/* past papers and monthly reports: grade, time lost and a topic-by-topic table, in every copy of the email */
+function paperExtra_(d){
+  const h = escH_, out = [];
+  if (d.grade != null && d.grade !== "") out.push('<p style="font-size:16px"><b>' + h(String(d.grade).slice(0, 40)) + '</b>' + (d.gradeWord ? ' · ' + h(String(d.gradeWord).slice(0, 40)) : '') + (d.timedOut ? ' · <span style="color:#C0283A">time ran out: marked as it stood</span>' : '') + '</p>');
+  if (+d.ded > 0) out.push('<p style="color:#B26A00">⏱ ' + (+d.ded) + ' mark' + (+d.ded === 1 ? '' : 's') + ' lost for going over the time on questions.</p>');
+  const T = (Array.isArray(d.topics) ? d.topics : []).slice(0, 60);
+  if (T.length) out.push('<h3 style="color:#1B2D4E;font-size:16px;margin:16px 0 6px">' + (d.monthly ? 'Topic by topic this month' : 'Topics in this paper') + '</h3><ul style="padding-left:18px;margin:0">' + T.map(x => '<li style="margin-bottom:3px">' + h(String(x).slice(0, 140)) + '</li>').join("") + '</ul>');
+  return out.join("");
+}
 function progressTable_(d){
   const P = (Array.isArray(d.progress) ? d.progress : []).slice(0, 60), h = escH_;
   if (!P.length) return "";
@@ -411,7 +422,7 @@ function study_(p){
   const score = num(d.score), effort = num(d.effort), mins = num(d.mins), col = score >= 70 ? "#1E8A55" : score >= 50 ? "#B26A00" : "#C0283A";
   const li = a => (a || []).slice(0, 8).map(x => "<li style=\"margin-bottom:4px\">" + x + "</li>").join("");
   const well = li((d.well || []).map(q => h(String(q).slice(0, 140))));
-  const imp = li((d.improve || []).map(x => h(String(x.q || "").slice(0, 140)) + '<br><span style="color:#5B6782;font-size:13px">' +
+  const imp = li((d.improve || []).map(x => !x.right && !x.given && !x.unsure ? h(String(x.q || "").slice(0, 200)) : h(String(x.q || "").slice(0, 140)) + '<br><span style="color:#5B6782;font-size:13px">' +
     (x.unsure ? "Right, but not confident yet. " : "Answered: " + h(String(x.given || "—").slice(0, 80)) + ". ") + "Correct: <b>" + h(String(x.right || "").slice(0, 80)) + "</b>" + (x.fixed ? " · fixed on retry ✓" : "") + "</span>"));
   const cell = (label, value, c) => '<td style="padding:10px;text-align:center;background:#F3F5F9;border-radius:8px"><div style="font-size:22px;font-weight:bold;color:' + (c || "#16223A") + '">' + value + '</div><div style="font-size:11px;color:#5B6782;text-transform:uppercase;letter-spacing:.05em">' + label + '</div></td>';
   const uk = d.course === "uk" && (+d.year === 8 || +d.year === 10), yr = uk ? "Year " + (+d.year) + " · " : "";
@@ -420,7 +431,7 @@ function study_(p){
   const body = mailBox_(uk ? "Study Plus UK report · Year " + (+d.year) : "Study Plus report",
     '<p><b>' + h(name) + '</b> ' + (d.retry ? 'fixed mistakes in' : 'finished') + ' <b>' + h(d.subject) + ': ' + h(d.topic) + '</b> <span style="color:#5B6782">(' + h(d.strand || "MYP 2") + ')</span>.</p>' +
     '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' + cell("Active work", mins + " min") + cell("Score", score + "%", col) + cell(d.paper ? "Marks" : "Right first time", num(d.right) + "/" + num(d.n)) + cell("Effort", effort + "%") + '</tr></table>' +
-    (d.retry ? '<p>On the retry they fixed <b>' + num(d.fixed) + '</b> of their mistakes.</p>' : '') +
+    (d.retry ? '<p>On the retry they fixed <b>' + num(d.fixed) + '</b> of their mistakes.</p>' : '') + paperExtra_(d) +
     '<p style="color:#5B6782;font-size:13px">Self-rating: 😀 got it ' + num(d.got) + ' · 🤔 partly ' + num(d.unsure) + ' · 😟 need help ' + num(d.need) + '. Focus ' + num(d.focus) + '% (real working time compared with about 40 seconds a task). Total Study Plus work time so far: ' + num((+d.totalMs || 0) / 60000) + ' min.</p>' +
     '<h3 style="color:#1E8A55;font-size:16px;margin:16px 0 6px">What went well</h3>' + (well ? '<ul style="padding-left:18px;margin:0">' + well + '</ul>' : '<p style="color:#5B6782">No tasks were both correct and rated "I\'ve got it" this time.</p>') +
     '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">What to improve</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">No knowledge gaps in this topic.</p>') + advHtml +
@@ -451,6 +462,17 @@ function study_(p){
       (to === UK_PROGRESS_TO ? progressTable_(d) : "") +
       '<p><a href="' + SITE + 'uk.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Back to Study Plus</a></p>');
     studentMail_(to, "Your Study Plus results · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%", sbody, { name: "Study Plus" });
+  }
+  /* Study Plus (IB): the family copy of every result */
+  if (!uk && IB_RESULTS_TO) {
+    const who = String(d.student || "").slice(0, 40) || name;
+    const fbody = mailBox_("Study Plus (IB) results",
+      '<p><b>' + h(who) + '</b> ' + (d.monthly ? 'monthly report: <b>' + h(d.topic) + '</b>' : (d.retry ? 'fixed mistakes in' : 'finished') + ' <b>' + h(d.subject) + ': ' + h(d.topic) + '</b>') + '.</p>' +
+      '<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>' + cell("Score", score + "%", col) + cell(d.monthly ? "Papers" : d.paper ? "Marks" : "Right first time", num(d.right) + (d.monthly ? "" : "/" + num(d.n))) + cell("Work time", mins + " min") + cell("Effort", effort + "%") + '</tr></table>' +
+      paperExtra_(d) +
+      '<h3 style="color:#1E8A55;font-size:16px;margin:16px 0 6px">What went well</h3>' + (well ? '<ul style="padding-left:18px;margin:0">' + well + '</ul>' : '<p style="color:#5B6782">Keep going.</p>') +
+      '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">Areas to develop</h3>' + (imp ? '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : '<p style="color:#5B6782">None this time: brilliant!</p>'));
+    studentMail_(IB_RESULTS_TO, "Study Plus (IB) · " + who + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%", fbody, { name: "Study Plus" });
   }
   return { ok: true, sent: true };
 }

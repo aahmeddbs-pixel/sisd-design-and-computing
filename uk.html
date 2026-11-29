@@ -12,6 +12,7 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
+<script src="pp-rules.js?v=20261129a"></script>
 <script src="uk/sealed.js?v=20261125a"></script>
 <script src="uk/baby/videos.js?v=20261121d"></script>
 <script src="uk/baby/sambusa.js?v=20261121e"></script>
@@ -602,6 +603,12 @@ function go(v){ VIEW = v; stopWork(); render(); window.scrollTo(0, 0); }
 function stopWork(){ working = null; $("clock").classList.add("hidden"); try { stopHints(); } catch(e){} }
 function startWork(s, t, r){ working = { s, t, r }; lastAct = Date.now(); $("clock").classList.remove("hidden"); $("clock").textContent = "⏱ " + fmt(run(s, t, r).o.ms || 0); }
 function render(){
+  ukSweep();
+  if (VIEW.v !== "paper" && window.PPR) PPR.stop();
+  renderInner();
+  ukExtras();
+}
+function renderInner(){
   if (VIEW.v === "home") return renderHome();
   if (VIEW.v === "subject") return renderSubject();
   if (VIEW.v === "topic") return renderTopic();
@@ -609,7 +616,7 @@ function render(){
   if (VIEW.v === "sets") return renderSets();
   if (VIEW.v === "review") return renderReview();
   if (VIEW.v === "learn") return renderLearn();
-  if (VIEW.v === "paper") return window.UK_EXAM ? UK_EXAM.render($("app"), VIEW.s, VIEW.p, { DB, S, save, back: () => go({ v:"subject", s:VIEW.s }), report: paperReport }) : go({ v:"subject", s:VIEW.s });
+  if (VIEW.v === "paper") return window.UK_EXAM && window.PPR ? ukRenderPaper(VIEW.s, VIEW.p) : go({ v:"subject", s:VIEW.s });
   if (VIEW.v === "sambusa") return window.SAMBUSA ? SAMBUSA.render($("app"), () => go({ v:"home" })) : go({ v:"home" });
 }
 
@@ -658,16 +665,16 @@ function renderSubject(){
     ${paperBand(s)}
   </div>`;
   $("bk").onclick = () => go({ v:"home" });
-  $("app").querySelectorAll("[data-paper]").forEach(b => b.onclick = () => go({ v:"paper", s, p:b.dataset.paper }));
+  $("app").querySelectorAll("[data-paper]").forEach(b => b.onclick = () => ukOpen(s, b.dataset.paper));
   $("topicSel").onchange = e => { if (e.target.value) openTopic(s, e.target.value); };
   $("app").querySelectorAll("[data-t]").forEach(b => b.onclick = () => openTopic(s, b.dataset.t));
 }
 /* exam practice papers for this subject */
 function paperBand(s){
   const L = window.UK_EXAM ? UK_EXAM.list(s) : []; if (!L.length) return "";
-  return `<div class="lsec"><h2>📄 Exam practice papers</h2><p class="muted small">Original exam-style papers in the format of your exam. Type your answers and press <b>Assess</b> after each question for instant marks and feedback.</p>
-    <div class="topics">${L.map(P => { const st = DB.topics[UK_EXAM.key(s, P.id)] || {}, res = st.res || {}, done = P.qs.filter(q => res[q.id]), got = done.reduce((a, q) => a + res[q.id].got, 0), max = P.qs.reduce((a, q) => a + q.m, 0), dm = done.reduce((a, q) => a + q.m, 0);
-      return `<button class="topic ${done.length === P.qs.length ? "done" : ""}" data-paper="${P.id}"><span class="n">📄</span><span><b>${esc(P.title)}</b><br><span class="muted small">${esc(P.info)} · ${P.qs.length} questions · ${max} marks</span></span><span class="meta">${done.length ? `<span class="pill ${got / dm >= .7 ? "ok" : got / dm >= .4 ? "warn" : "bad"}">${got}/${dm}</span><br>${done.length}/${P.qs.length} assessed` : "Start"}</span></button>`; }).join("")}</div></div>`;
+  return `<div class="lsec"><h2>📄 Exam practice papers</h2><p class="muted small">Original exam-style papers in the format of your exam, done under exam conditions: each question has a time, going over costs marks, and once you start a paper you must finish it. When you finish (or time runs out) you get a grade from 1 to 9, your percentage, what went well and what to develop.</p>
+    <div class="topics">${L.map(P => { const st = ukPS(s, P.id), done = st.att.filter(A => A.stage === "done"), open = st.att.find(A => A.stage === "write"), last = done[done.length - 1], R = last ? ukResult(P, last) : null, max = P.qs.reduce((a, q) => a + q.m, 0);
+      return `<button class="topic ${R ? "done" : ""}" data-paper="${P.id}"><span class="n">📄</span><span><b>${esc(P.title)}</b><br><span class="muted small">${esc(P.info)} · ${P.qs.length} questions · ${max} marks${done.length ? " · " + done.length + " attempt" + (done.length > 1 ? "s" : "") : ""}</span></span><span class="meta">${open ? `<span class="pill warn">In progress</span><br>${PPR.fmtMin(open.deadline - Date.now())} left` : R ? `<span class="pill ${R.pct >= 65 ? "ok" : R.pct >= 50 ? "warn" : "bad"}">Grade ${R.g || "U"} · ${R.pct}%</span><br>${R.got}/${R.max} marks` : "Start"}</span></button>`; }).join("")}</div></div>`;
 }
 function paperReport(P, st, U, byT){
   const s = VIEW.s, score = U.max ? Math.round(U.got / U.max * 100) : 0;
@@ -1065,6 +1072,147 @@ function renderReview(){
   $("kAgain").onclick = () => { save(); go({ v:"learn", s, t }); };
 }
 
+/* ---------- exam practice papers under exam conditions (29 Nov 2026) ----------
+   Each attempt: one answer per question, a time for each question (its share of the paper's minutes, by marks),
+   reminders when it runs out, marks lost for every extra minute, a real-time deadline (the clock keeps running even
+   when the page is closed), marking by the mark scheme at the end, a grade from 1 to 9 and a percentage. */
+const ukMin = P => +((String(P.info || "").match(/(\d+)\s*min/) || [])[1]) || 40;
+function ukPS(s, pid){ const k = UK_EXAM.key(s, pid), st = DB.topics[k] = DB.topics[k] || {}; st.att = st.att || []; return st; }
+function ukQs(P){ const total = P.qs.reduce((a, q) => a + q.m, 0), min = ukMin(P); return P.qs.map(q => Object.assign({}, q, { key:q.id, allow: PPR.allow(q.m, total, min) })); }
+function ukActive(){
+  for (const s of ORDER){ for (const P of (UK_EXAM.list(s) || [])){ const st = DB.topics[UK_EXAM.key(s, P.id)]; const A = st && (st.att || []).find(x => x.stage === "write" && x.s === s); if (A) return { s, P, A }; } }
+  return null;
+}
+function ukOpen(s, pid){
+  const act = ukActive(); if (act && !(act.s === s && act.P.id === pid)){ toast("Finish the paper you've started first."); return go({ v:"paper", s:act.s, p:act.P.id }); }
+  go({ v:"paper", s, p:pid });
+}
+function ukStart(s, P){
+  const st = ukPS(s, P.id), A = { n: st.att.length + 1, s, pid: P.id, at: Date.now(), deadline: Date.now() + ukMin(P) * 60000, ans:{}, qms:{}, warned:{}, ms:0, stage:"write" };
+  st.att.push(A); save(); Cloud.push(); return A;
+}
+function ukMark(s, P, A, timedOut){
+  if (A.stage !== "write") return; PPR.stop();
+  const qs = ukQs(P); A.res = {};
+  qs.forEach(q => { const r = UK_EXAM.assess(q, A.ans[q.key] || ""), lose = r.got ? Math.min(r.got, PPR.deduct(q.m, A.qms[q.key], q.allow).lose) : 0;
+    A.res[q.key] = { got:r.got, lose, final: PPR.half(Math.max(0, r.got - lose)), m:q.m, hit:(r.hit || []).slice(0, 8), miss:(r.miss || []).slice(0, 8), note:r.note || "", blank:!!r.blank, writing:!!r.writing,
+      S: r.S ? { c:r.S.c, good:r.S.good, fix:r.S.fix, tip:r.S.tip, tpl:r.S.tpl, wc:r.S.wc } : null }; });
+  A.ms = Object.values(A.qms || {}).reduce((a, b) => a + b, 0);
+  A.stage = "done"; A.timedOut = !!timedOut; A.doneAt = Date.now(); save();
+  ukReport(s, P, A); Cloud.push();
+}
+function ukSweep(){ if (!window.PPR || !window.UK_EXAM) return; const act = ukActive(); if (act && act.A.deadline && Date.now() > act.A.deadline) ukMark(act.s, act.P, act.A, true); }
+function ukResult(P, A){
+  const qs = ukQs(P), max = qs.reduce((a, q) => a + q.m, 0), res = A.res || {};
+  const got = PPR.half(qs.reduce((a, q) => a + ((res[q.key] || {}).final || 0), 0)), ded = PPR.half(qs.reduce((a, q) => a + ((res[q.key] || {}).lose || 0), 0));
+  const pct = max ? Math.round(got / max * 100) : 0, g = PPR.gradeUK(pct);
+  const byT = {}; qs.forEach(q => { const r = res[q.key] || {}, b = byT[q.t] = byT[q.t] || { got:0, m:0, ded:0 }; b.got += r.final || 0; b.m += q.m; b.ded += r.lose || 0; });
+  const well = [], dev = [];
+  Object.entries(byT).filter(([, b]) => b.got / b.m >= .7).forEach(([t, b]) => well.push(`${t}: ${PPR.half(b.got)}/${b.m} marks`));
+  qs.filter(q => (res[q.key] || {}).final === q.m).slice(0, 3).forEach(q => well.push(`Full marks on question ${q.n} (${q.t})`));
+  qs.forEach(q => { const r = res[q.key]; if (r && r.S && r.final >= q.m * .7) (r.S.good || []).slice(0, 1).forEach(x => well.push(`Q${q.n}: ${x}`)); });
+  if (!ded && !A.timedOut) well.push("You kept to the time on every question.");
+  Object.entries(byT).filter(([, b]) => b.got / b.m < .55).forEach(([t, b]) => dev.push(`${t}: ${PPR.half(b.got)}/${b.m}. Re-learn this topic (Learn page, then BBC Bitesize${/math|science|bio|chem|phys|comput/i.test(S[A.s].name) ? " or Khan Academy" : ""}).`));
+  qs.forEach(q => { const r = res[q.key]; if (r && !r.blank && r.final < q.m && r.S && (r.S.fix || []).length) dev.push(`Q${q.n} (${q.t}): ${r.S.fix[0]}`); });
+  if (ded) dev.push(`Time: ${ded} mark${ded === 1 ? "" : "s"} lost for going over the time on questions. Keep to the time shown on each question.`);
+  if (A.timedOut) dev.push("Time ran out and the paper was marked as it stood. Answer every question briefly first, then come back to add detail.");
+  const blank = qs.filter(q => (res[q.key] || {}).blank).length; if (blank) dev.push(`${blank} question${blank > 1 ? "s were" : " was"} left blank: always write something.`);
+  return { qs, max, got, pct, g, ded, byT, well: [...new Set(well)].slice(0, 7), dev: [...new Set(dev)].slice(0, 8) };
+}
+function ukRenderPaper(s, pid){
+  const SUB = S[s], P = UK_EXAM.find(s, pid); if (!P) return go({ v:"subject", s });
+  const st = ukPS(s, pid); let A = st.att.find(x => x.stage === "write");
+  if (VIEW.n){ const W = st.att.find(x => x.n === VIEW.n); if (W) A = W; }
+  else if (!A){ const done = st.att.filter(x => x.stage === "done"); if (done.length) A = done[done.length - 1]; }
+  const qs = ukQs(P), max = qs.reduce((a, q) => a + q.m, 0), min = ukMin(P);
+  if (!A){   /* not started: the rules, then start */
+    $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
+    <div class="card stack" style="border-top:6px solid ${SUB.colour}"><div><div class="eyebrow">Exam practice${P.board ? " · " + esc(P.board) : ""}</div><h1>📄 ${esc(P.title)}</h1><p class="muted">${esc(P.info)} · ${P.qs.length} questions · ${max} marks</p></div>
+      <div class="example"><b>Exam conditions</b>
+• You have ${min} minutes. The clock starts when you press Start and keeps running even if you leave the page.
+• Each question shows its time (its share of the paper's minutes, by marks). Reminders pop up when it runs out, and every extra minute costs some of that question's marks.
+• Once you start, you must finish this paper before starting another. When time is up, the paper is marked as it stands.
+• At the end you get a grade (1 to 9), your percentage, what went well and what to develop.</div>
+      <div class="row"><button class="btn red" id="ukGo">Start the paper ▸</button></div></div>`;
+    $("bk").onclick = () => go({ v:"subject", s });
+    $("ukGo").onclick = () => { ukStart(s, P); render(); window.scrollTo(0, 0); };
+    return;
+  }
+  if (A.stage === "done") return ukRenderResult(s, P, A);
+  const left = () => A.deadline - Date.now();
+  $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
+  <div class="card stack" style="border-top:6px solid ${SUB.colour}">
+    <div><div class="eyebrow">Exam practice · Attempt ${A.n}${P.board ? " · " + esc(P.board) : ""}</div><h1>📄 ${esc(P.title)}</h1><p class="muted">${esc(P.info)} · ${max} marks · the clock is running</p>
+    <p class="small muted">Answer every question. Each one shows its time: going over costs marks. Your answers save as you type. When you finish, press the button at the bottom.</p></div>
+    ${qs.map(q => `<div class="exq" data-q="${q.key}">
+      <div class="row" style="justify-content:space-between;align-items:baseline"><b>Question ${q.n}</b><span class="pill">${q.m} mark${q.m > 1 ? "s" : ""} · ${Math.round(q.allow / 60000)} min</span></div>
+      <p class="muted small">${esc(q.t)}</p>
+      ${q.src ? `<blockquote class="exsrc">${esc(q.src)}</blockquote>` : ""}
+      <p style="white-space:pre-wrap;margin:6px 0">${esc(q.q)}</p>
+      <textarea class="exa" data-q="${q.key}" rows="${q.k === "write" ? 14 : q.m <= 2 ? 2 : Math.min(10, 2 + q.m)}" dir="auto" placeholder="${q.k === "num" ? "Show your working, then write your final answer on the last line" : "Type your answer…"}">${esc(A.ans[q.key] || "")}</textarea>
+    </div>`).join("")}
+    <div class="row" style="justify-content:space-between"><span class="muted small" id="ukCount"></span><button class="btn red" id="ukDone">Finish and get my grade ✓</button></div>
+  </div>`;
+  const count = () => { const n = qs.filter(q => String(A.ans[q.key] || "").trim()).length; $("ukCount").textContent = `${n} of ${qs.length} answered`; return n; };
+  count();
+  $("bk").onclick = () => { save(); go({ v:"subject", s }); };
+  $("app").querySelectorAll(".exa").forEach(ta => ta.addEventListener("input", () => { A.ans[ta.dataset.q] = ta.value.slice(0, 8000); count(); clearTimeout(ta._t); ta._t = setTimeout(save, 800); }));
+  $("app").querySelectorAll(".exa").forEach(ta => ta.addEventListener("paste", e => { e.preventDefault(); toast("Type your own answer: pasting is turned off in exam papers."); }));
+  $("ukDone").onclick = () => { const n = count(); if (n < qs.length && !confirm(`You have answered ${n} of ${qs.length} questions. Finish now? Unanswered questions get 0.`)) return; ukMark(s, P, A, false); render(); window.scrollTo(0, 0); };
+  PPR.track({ P: A, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.m, allow:q.allow })), deadline: A.deadline, save, onTimeUp: () => { ukMark(s, P, A, true); render(); window.scrollTo(0, 0); } });
+}
+function ukRenderResult(s, P, A){
+  const SUB = S[s], R = ukResult(P, A), col = R.pct >= 65 ? "var(--ok)" : R.pct >= 50 ? "var(--warn)" : "var(--bad)", st = ukPS(s, P.id);
+  const fb = q => { const r = (A.res || {})[q.key] || {}; return `<div class="exq"><div class="row" style="justify-content:space-between;align-items:baseline"><b>Question ${q.n}</b><span class="pill ${r.final === q.m ? "ok" : r.final ? "warn" : "bad"}">${r.final || 0}/${q.m}${r.lose ? ` (−${r.lose} time)` : ""}</span></div>
+    <p class="muted small">${esc(q.t)}</p><p style="white-space:pre-wrap;margin:6px 0">${esc(q.q)}</p>
+    <div class="example" dir="auto" style="margin-top:4px"><b>Your answer</b>\n${String(A.ans[q.key] || "").trim() ? esc(A.ans[q.key]) : "(no answer)"}</div>
+    ${r.note ? `<p class="small"><b>Note:</b> ${esc(r.note)}</p>` : ""}
+    ${(r.hit || []).length ? `<p class="small" style="margin-top:6px"><b>✅ What earned marks</b></p><ul class="ideas">${r.hit.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+    ${r.final < q.m && (r.miss || []).length ? `<p class="small" style="margin-top:6px"><b>➕ To gain more marks</b></p><ul class="ideas">${r.miss.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+    ${r.S && (r.S.fix || []).length ? `<p class="small"><b>🧱 Structure:</b> ${esc(r.S.fix.join(" "))}<br><span class="muted">${esc(r.S.tip)}</span></p>` : ""}
+    <details style="margin-top:6px"><summary class="small" style="font-weight:800;cursor:pointer">📗 Model answer</summary><p class="small" style="white-space:pre-wrap;margin-top:6px">${esc(q.a)}</p></details></div>`; };
+  $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
+  <div class="card stack" style="border-top:6px solid ${SUB.colour}">
+    <div><div class="eyebrow">Exam practice · Attempt ${A.n} · Marked</div><h1>📄 ${esc(P.title)}</h1></div>
+    <div class="row" style="gap:18px;align-items:center">
+      <div style="text-align:center;min-width:110px"><div style="font-size:3rem;font-weight:900;color:${col};line-height:1">${R.g || "U"}</div><div class="small" style="font-weight:800">Grade (1–9)</div><div class="muted small">${esc(PPR.gradeWord("uk", R.g))}</div></div>
+      <div class="stack" style="gap:4px;flex:1;min-width:200px"><b style="font-size:1.4rem">${R.got} / ${R.max} marks · ${R.pct}%</b>
+        <span class="muted small">${fmt(A.ms || 0)} of exam work${R.ded ? ` · <b style="color:var(--bad)">−${R.ded} for time</b>` : ""}${A.timedOut ? ` · <b style="color:var(--bad)">time ran out</b>` : ""}</span>
+        <span class="bar" style="height:10px"><i style="width:${R.pct}%;background:${col}"></i></span></div></div>
+    <div class="card" style="border-left:6px solid var(--ok)"><h3 style="margin:0 0 6px">⭐ What went well</h3><ul class="ideas" style="margin:0">${R.well.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Keep going: every paper helps.</li>"}</ul></div>
+    <div class="card" style="border-left:6px solid var(--bad)"><h3 style="margin:0 0 6px">🎯 Areas to develop</h3><ul class="ideas" style="margin:0">${R.dev.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Excellent work.</li>"}</ul></div>
+    <details><summary style="cursor:pointer;font-weight:800">👁 Question-by-question feedback</summary><div class="stack" style="margin-top:8px">${R.qs.map(fb).join("")}</div></details>
+    <div class="row"><button class="btn red" id="ukAgain">📄 Try this paper again</button>${st.att.length > 1 ? `<span class="muted small">Earlier attempts: ${st.att.filter(x => x.stage === "done" && x.n !== A.n).map(x => { const r = ukResult(P, x); return `<a href="#" data-att="${x.n}">#${x.n}: grade ${r.g || "U"} (${r.pct}%)</a>`; }).join(" · ")}</span>` : ""}</div>
+  </div>
+  <div style="margin-top:14px">${PPR.overviewHTML(DB, s, SUB.name, null, "uk", tn => { const T2 = SUB.topics.find(x => x.title.toLowerCase() === String(tn).toLowerCase()); return T2 ? `<a href="#" data-goto="${T2.id}">📘 Learn page</a> · ` : ""; })}</div>`;
+  $("bk").onclick = () => go({ v:"subject", s });
+  $("ukAgain").onclick = () => { const act = ukActive(); if (act) return ukOpen(act.s, act.P.id); ukStart(s, P); go({ v:"paper", s, p:P.id }); };
+  $("app").querySelectorAll("[data-att]").forEach(a => a.onclick = e => { e.preventDefault(); go({ v:"paper", s, p:P.id, n:+a.dataset.att }); });
+  $("app").querySelectorAll("[data-goto]").forEach(a => a.onclick = e => { e.preventDefault(); openTopic(s, a.dataset.goto); });
+}
+function ukReport(s, P, A){
+  const R = ukResult(P, A);
+  PPR.add(DB, { id: "uk|" + s + "|" + P.id + "|" + A.n, at: A.doneAt || Date.now(), sys:"uk", s, sname: S[s].name, t: P.id, tname: P.title, pct: R.pct, got: R.got, max: R.max, grade: R.g, ms: A.ms || 0, ded: R.ded, timedOut: !!A.timedOut,
+    tp: Object.entries(R.byT).map(([t, b]) => ({ t, got: PPR.half(b.got), max: b.m, ded: PPR.half(b.ded) })) });
+  const lost = R.qs.filter(q => ((A.res || {})[q.key] || {}).final < q.m).map(q => { const r = A.res[q.key]; return { q: ("Q" + q.n + " (" + q.t + ", " + r.final + "/" + q.m + (r.lose ? ", −" + r.lose + " time" : "") + "): " + q.q).slice(0, 120), right: String((r.miss || []).slice(0, 3).join("; ")).slice(0, 160), given: String(A.ans[q.key] || "").slice(0, 80), unsure:false, fixed:false }; });
+  const data = { course:"uk", year: S[s].year, revision: !!S[s].revision, student: AUTHD.name, subject: S[s].name, sid: s, topic: "Exam practice · " + P.title + " · Grade " + (R.g || "U") + " (" + R.pct + "%)", tid: "paper-" + P.id + "-" + A.n, round: A.n, level: "", strand: P.info,
+    grade: PPR.gradeText("uk", R.g), gradeWord: PPR.gradeWord("uk", R.g), ded: R.ded, timedOut: !!A.timedOut,
+    score: R.pct, right: R.got, n: R.max, lv: 0, effort: Math.max(0, Math.round(100 * R.qs.filter(q => String(A.ans[q.key] || "").trim()).length / R.qs.length - R.ded * 4 - (A.timedOut ? 10 : 0))), focus: 100, mins: Math.max(1, Math.round((A.ms || 0) / 60000)), secs: Math.round((A.ms || 0) / 1000), got: 0, unsure: 0, need: 0, retry: false, fixed: 0,
+    well: R.well.map(x => x.slice(0, 120)), improve: lost.slice(0, 8), hints: 0, solutions: 0, totalMs: totals().ms, progress: progressAll(), paper: true,
+    topics: Object.entries(R.byT).map(([t, b]) => t + ": " + PPR.half(b.got) + "/" + b.m) };
+  DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
+  try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
+  try { SDC.studyReport(ACCT, data); } catch(e){}
+}
+function ukExtras(){
+  if (!window.PPR || !window.UK_EXAM || !VIEW) return;
+  const act = ukActive();
+  if (act && VIEW.v !== "paper"){ $("app").insertAdjacentHTML("afterbegin", PPR.activeBand(S[act.s].name + ": " + act.P.title, act.A.deadline));
+    $("pprBack").onclick = () => go({ v:"paper", s:act.s, p:act.P.id }); }
+  if (VIEW.v === "home"){ const now = PPR.monthData(DB, PPR.ym(Date.now())), d = new Date(), prev = PPR.monthData(DB, PPR.ym(new Date(d.getFullYear(), d.getMonth() - 1, 15).getTime()));
+    if (now || prev) $("app").insertAdjacentHTML("beforeend", `<div style="margin-top:18px" class="stack"><h2 style="margin:0">📊 My exam papers: topic scores</h2>${PPR.monthHTML(now)}${PPR.monthHTML(prev)}</div>`); }
+}
+
 /* ---------- small UI helpers ---------- */
 function modal(html){
   $("modalRoot").innerHTML = `<div class="modal-bg" role="dialog" aria-modal="true"><div class="modal"><button class="xclose" id="mClose" aria-label="Close" title="Close">✕</button>${html}</div></div>`;
@@ -1090,9 +1238,10 @@ let READY = false;
   if (VIEW.v === "home" || VIEW.v === "subject" || (pulled && VIEW.v !== "topic")) render();
   if (made.length) toast(`✦ ${made.length} new challenge set${made.length > 1 ? "s are" : " is"} ready for you`);
   else if (pulled) toast("Your saved progress has been loaded");
+  try { ukSweep(); if (window.PPR && PPR.monthlyDue(DB, data => { DB.reports.push(Object.assign({ at: Date.now() }, data)); try { SDC.studyReport(ACCT, Object.assign({ course:"uk", year: 0, student: AUTHD.name, totalMs: totals().ms }, data)); } catch(e){} })) save(); } catch(e){}
   if (Cloud.on) Cloud.push();
 })();
-window.__study = { hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
+window.__study = { ukActive, ukResult, ukMark, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
 };
 </script>
 <script>
