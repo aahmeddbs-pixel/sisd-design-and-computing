@@ -52,50 +52,65 @@ const colFor = f => COLS.find(c => f < c[0]);
 const STOPS = [[0, [47, 111, 228]], [.5, [30, 158, 90]], [.75, [240, 138, 0]], [1, [215, 38, 61]]];
 const mixCol = f => { f = Math.max(0, Math.min(1, f)); let i = 0; while (i < STOPS.length - 2 && f > STOPS[i + 1][0]) i++;
   const [a, ca] = STOPS[i], [b, cb] = STOPS[i + 1], t = (f - a) / (b - a); return "rgb(" + ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(",") + ")"; };
-/* the walker, facing right: hips at (20,32), shoulders at (20,17); the far arm and leg are drawn lighter */
-const LEG = c => `<g class="pt"><line x1="20" y1="32" x2="20" y2="44" stroke="${c}"/><g class="ps"><line x1="20" y1="44" x2="20" y2="55" stroke="${c}"/><line x1="19" y1="55.5" x2="24.5" y2="55.5" stroke="${c}"/></g></g>`;
-const ARM = c => `<g class="pa"><line x1="20" y1="17" x2="20" y2="26" stroke="${c}"/><g class="pf"><line x1="20" y1="26" x2="20" y2="34" stroke="${c}"/></g></g>`;
-const WALKER = `<svg viewBox="0 0 40 60" aria-hidden="true"><g class="pb" fill="none" stroke-width="3.6" stroke-linecap="round">
-  <g class="l2">${ARM("#8C98B3")}${LEG("#8C98B3")}</g>
-  <line x1="20" y1="15" x2="20" y2="32" stroke="#1B2D4E" stroke-width="4.4"/><circle cx="21" cy="8.5" r="5.4" fill="#1B2D4E" stroke="none"/>
-  <g class="l1">${LEG("#1B2D4E")}${ARM("#1B2D4E")}</g></g></svg>`;
+/* the walker, facing right, in a 44×66 box: shoulders (22,20), hips (22,37), knees 13 below the hips, elbows 10 below the shoulders.
+   Every joint is turned by code on every frame (not by CSS), so the arms and legs always swing, on any device. */
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, at, kids){ const e = document.createElementNS(SVGNS, tag); for (const k in at) e.setAttribute(k, at[k]); (kids || []).forEach(c => e.appendChild(c)); return e; }
+function limbLeg(c){ const shoe = el("path", { d:"M19.6 61.2 h7.6 a2.2 2.2 0 0 1 0 4.2 h-7.6 z", fill:c });
+  const knee = el("g", {}, [el("line", { x1:22, y1:50, x2:22, y2:62, stroke:c, "stroke-width":4.6, "stroke-linecap":"round" }), shoe]);
+  const hip = el("g", {}, [el("line", { x1:22, y1:37, x2:22, y2:50, stroke:c, "stroke-width":5.4, "stroke-linecap":"round" }), knee]); return { g: hip, hip, knee, shoe }; }
+function limbArm(c){ const elb = el("g", {}, [el("line", { x1:22, y1:30, x2:22, y2:38.5, stroke:c, "stroke-width":3.6, "stroke-linecap":"round" }), el("circle", { cx:22, cy:40, r:2.3, fill:c })]);
+  const sh = el("g", {}, [el("line", { x1:22, y1:20, x2:22, y2:30, stroke:c, "stroke-width":4.2, "stroke-linecap":"round" }), elb]); return { g: sh, sh, elb }; }
+function makeWalker(){
+  const FAR = "#7D8AA6", NEAR = "#1B2D4E";
+  const svg = el("svg", { viewBox:"0 0 44 66", "aria-hidden":"true" });
+  const aB = limbArm(FAR), lB = limbLeg(FAR), lF = limbLeg(NEAR), aF = limbArm(NEAR);
+  const shirt = el("path", { d:"M22 19 L22 38", stroke:"#2F6FE4", "stroke-width":8.5, "stroke-linecap":"round" });
+  const head = el("g", {}, [el("rect", { x:20.6, y:14, width:3, height:5, fill:NEAR, rx:1 }), el("circle", { cx:23, cy:9, r:6.2, fill:NEAR })]);
+  const body = el("g", {}, [aB.g, lB.g, lF.g, shirt, head, aF.g]);
+  svg.appendChild(body);
+  return { svg, body, shirt, aB, lB, lF, aF, phase: 0 };
+}
+const rot = (g, a, x, y) => g.setAttribute("transform", `rotate(${a.toFixed(2)} ${x} ${y})`);
+const bump = (x, c, w) => Math.exp(-Math.pow((x - c) / w, 2));
+const TAU = Math.PI * 2;
+/* one gait pose at phase p (0…2π). Positive angles turn clockwise, so for a figure facing right a negative hip angle is a forward leg. */
+function pose(W, p, run){
+  const A = run ? 1.55 : 1, legSwing = (run ? 34 : 23);
+  const leg = (L, ph) => { const q = ((ph % TAU) + TAU) % TAU;
+    const hip = -legSwing * Math.cos(q);                                   // forward at q = 0 (heel strike), back at q = π
+    const knee = (run ? 12 : 4) + (run ? 95 : 58) * bump(q, 1.42 * Math.PI, 0.3 * Math.PI) + (run ? 18 : 9) * bump(q, 0.18 * Math.PI, 0.16 * Math.PI);
+    const ankle = -12 * bump(q, 0.85 * Math.PI, 0.18 * Math.PI) + 10 * bump(q, 1.55 * Math.PI, 0.25 * Math.PI);
+    rot(L.hip, hip, 22, 37); rot(L.knee, knee, 22, 50); rot(L.shoe, ankle, 22, 62); };
+  const arm = (R2, ph) => { const q = ((ph % TAU) + TAU) % TAU;
+    rot(R2.sh, 24 * A * Math.cos(q), 22, 20);                              // arms swing opposite the leg on the same side
+    rot(R2.elb, -(run ? 78 : 14) - (run ? 18 : 22) * (1 - Math.cos(q)) / 2, 22, 30); };
+  leg(W.lF, p); leg(W.lB, p + Math.PI); arm(W.aF, p + Math.PI); arm(W.aB, p);
+  const bob = -(run ? 3.2 : 1.7) * Math.pow(Math.sin(p), 2);              // highest over the standing foot
+  W.body.setAttribute("transform", `translate(0 ${bob.toFixed(2)})` + (run ? " rotate(9 22 62)" : ""));
+}
+function stand(W){ rot(W.lF.hip, -3, 22, 37); rot(W.lB.hip, 3, 22, 37); [W.lF, W.lB].forEach(L => { rot(L.knee, 2, 22, 50); rot(L.shoe, 0, 22, 62); });
+  rot(W.aF.sh, 4, 22, 20); rot(W.aB.sh, -4, 22, 20); rot(W.aF.elb, -10, 22, 30); rot(W.aB.elb, -10, 22, 30); W.body.removeAttribute("transform"); }
+let RAF = 0, lastT = 0;
+function animate(t){
+  const dt = lastT ? Math.min(100, t - lastT) : 16; lastT = t; let any = false;
+  document.querySelectorAll(".pprBar").forEach(b => { const W = b._w; if (!W) return;
+    const run = b.classList.contains("over"), go = run || b.classList.contains("on");
+    if (!go){ if (W.moving){ W.moving = false; stand(W); } return; }
+    any = true; W.moving = true; W.phase = (W.phase + TAU * dt / (run ? 620 : 1100)) % TAU; pose(W, W.phase, run); });
+  RAF = any || document.querySelector(".pprBar") ? requestAnimationFrame(animate) : 0; if (!RAF) lastT = 0;
+}
+const startAnim = () => { if (!RAF){ lastT = 0; RAF = requestAnimationFrame(animate); } };
 function css(){
   if (document.getElementById("pprCss")) return;
   const st = document.createElement("style"); st.id = "pprCss";
   st.textContent = `.pprBar{margin:0 0 10px;font:700 12.5px/1.3 Arial,Helvetica,sans-serif}
 .pprBar .pprTop{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
-.pprBar .pprRail{position:relative;height:12px;border-radius:99px;background:#E6EAF2;margin:50px 16px 0}
+.pprBar .pprRail{position:relative;height:12px;border-radius:99px;background:#E6EAF2;margin:62px 18px 0}
 .pprBar .pprFill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;transition:width 1s linear,background-color 1s linear}
-.pprBar .pprMan{position:absolute;bottom:8px;width:34px;height:48px;margin-left:-17px;transition:left 1s linear}
-.pprBar .pprMan svg{width:34px;height:48px;overflow:visible;display:block}
-.pprBar .pprMan svg *{transform-box:view-box}
+.pprBar .pprMan{position:absolute;bottom:6px;width:40px;height:60px;margin-left:-20px;transition:left 1s linear}
+.pprBar .pprMan svg{width:40px;height:60px;overflow:visible;display:block}
 .pprBar .pprFlag{position:absolute;right:-14px;bottom:8px;font-size:22px;line-height:1}
-.pprBar .pb{transform-origin:20px 32px}
-.pprBar .pt{transform-origin:20px 32px}.pprBar .ps{transform-origin:20px 44px}
-.pprBar .pa{transform-origin:20px 17px}.pprBar .pf{transform-origin:20px 26px}
-.pprBar.on .pb{animation:pBob 1.1s linear infinite}
-.pprBar.on .pt{animation:pThigh 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
-.pprBar.on .ps{animation:pShin 1.1s ease-in-out infinite}
-.pprBar.on .pa{animation:pArm 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
-.pprBar.on .pf{animation:pFore 1.1s ease-in-out infinite}
-.pprBar.over .pb{animation:pRunBob .62s linear infinite}
-.pprBar.over .pt{animation:pRunThigh .62s cubic-bezier(.45,.05,.55,.95) infinite}
-.pprBar.over .ps{animation:pRunShin .62s ease-in-out infinite}
-.pprBar.over .pa{animation:pRunArm .62s cubic-bezier(.45,.05,.55,.95) infinite}
-.pprBar.over .pf{animation:pRunFore .62s ease-in-out infinite}
-.pprBar.on .l2,.pprBar.on .l2 *{animation-delay:-.55s!important}
-.pprBar.over .l2,.pprBar.over .l2 *{animation-delay:-.31s!important}
-@keyframes pBob{0%,50%,100%{transform:translateY(0)}25%,75%{transform:translateY(-1.6px)}}
-@keyframes pThigh{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(20deg)}}
-@keyframes pShin{0%{transform:rotate(2deg)}20%{transform:rotate(6deg)}50%{transform:rotate(12deg)}68%{transform:rotate(58deg)}86%{transform:rotate(18deg)}100%{transform:rotate(2deg)}}
-@keyframes pArm{0%,100%{transform:rotate(22deg)}50%{transform:rotate(-24deg)}}
-@keyframes pFore{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(-38deg)}}
-@keyframes pRunBob{0%,50%,100%{transform:translateY(0) rotate(9deg)}25%,75%{transform:translateY(-3.5px) rotate(9deg)}}
-@keyframes pRunThigh{0%,100%{transform:rotate(-42deg)}50%{transform:rotate(32deg)}}
-@keyframes pRunShin{0%{transform:rotate(10deg)}25%{transform:rotate(20deg)}50%{transform:rotate(40deg)}70%{transform:rotate(105deg)}88%{transform:rotate(45deg)}100%{transform:rotate(10deg)}}
-@keyframes pRunArm{0%,100%{transform:rotate(45deg)}50%{transform:rotate(-50deg)}}
-@keyframes pRunFore{0%,100%{transform:rotate(-70deg)}50%{transform:rotate(-95deg)}}
-@media (prefers-reduced-motion:reduce){.pprBar *{animation:none!important;transition:none!important}}
 .pprHint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .pprHBtn{font:800 12.5px Arial,Helvetica,sans-serif;padding:6px 12px;border-radius:99px;border:2px solid #B26A00;background:#FFF6E5;color:#7A4A00;cursor:pointer}
 .pprHBtn:disabled{border-color:#C9CED8;background:#F1F3F7;color:#8A93A5;cursor:not-allowed}
@@ -114,9 +129,10 @@ function barFor(q){
   const box = document.querySelector(`[data-q="${q.key}"],[data-k="${q.key}"]`); if (!box) return null;
   let b = box.querySelector(":scope > .pprBar");
   if (!b){ b = document.createElement("div"); b.className = "pprBar"; b.setAttribute("aria-live", "off");
-    b.innerHTML = `<div class="pprTop"><span class="pprTxt"></span><span class="pprState"></span></div><div class="pprRail"><div class="pprFill"></div><div class="pprMan" aria-hidden="true">${WALKER}</div><div class="pprFlag" aria-hidden="true">🏁</div></div>
+    b.innerHTML = `<div class="pprTop"><span class="pprTxt"></span><span class="pprState"></span></div><div class="pprRail"><div class="pprFill"></div><div class="pprMan" aria-hidden="true"></div><div class="pprFlag" aria-hidden="true">🏁</div></div>
       <div class="pprHint"><button type="button" class="pprHBtn"></button><span class="pprWal"></span></div><div class="pprHBox"></div>`;
     box.insertBefore(b, box.firstChild);
+    b._w = makeWalker(); b.querySelector(".pprMan").appendChild(b._w.svg); stand(b._w); startAnim();
     b.querySelector(".pprHBtn").onclick = () => useHint(q); }
   return b;
 }
@@ -125,7 +141,7 @@ function paint(q, used, isCur, total){
   const f = used / q.allow, c = colFor(f), pos = Math.min(100, f * 100);
   b.classList.toggle("on", isCur && f < 1); b.classList.toggle("over", isCur && f >= 1);
   const col = mixCol(f), fill = b.querySelector(".pprFill"); fill.style.width = pos + "%"; fill.style.backgroundColor = col;
-  b.querySelector(".pprMan").style.left = pos + "%";
+  b.querySelector(".pprMan").style.left = pos + "%"; if (b._w) b._w.shirt.setAttribute("stroke", col);
   const d = R.deduct(q.mk, used, q.allow);
   b.querySelector(".pprTxt").innerHTML = `⏱ Question ${q.n} time: <span style="color:${col};transition:color 1s linear">${R.fmtMin(used)}</span> of ${R.fmtMin(q.allow)}${d.lose ? ` · <span style="color:#D7263D">−${d.lose} mark${d.lose === 1 ? "" : "s"}</span>` : ""}`;
   b.querySelector(".pprState").innerHTML = `<span style="color:${col}">${isCur ? c[2] : used ? "Paused" : "Not started"}</span>`;
