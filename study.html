@@ -12,7 +12,7 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
-<script src="pp-rules.js?v=20261129b"></script>
+<script src="pp-rules.js?v=20261129c"></script>
 <script src="study/sealed.js?v=20261125a"></script>
 <script src="study/papers.js?v=20261128a"></script>
 <style>
@@ -727,6 +727,7 @@ function check(s, t, r, i, task, isRetry, list, pos){
   if (task.k === "num" && m.bad) return toast("Type a number only, for example 12 or -3.5");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
   const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
+  if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for past papers (you have " + PPR.wallet(DB).pts + ")");
   if (isRetry){ o.retry = o.retry || {}; o.retry[i] = rec; } else { o.ans[i] = rec; o.i = i; }
   save(); showAfter(s, t, r, i, task, rec, isRetry, list, pos); explain(task, rec, S[s].rtl);
 }
@@ -1206,7 +1207,11 @@ function renderPaper(){
   if (!checking){
     count();
     if (!P.deadline){ P.deadline = Date.now() + PP_MIN * 60000; save(); }
-    PPR.track({ P, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.mk, allow:q.allow })), deadline: P.deadline, save, onTimeUp: () => { ppTimeUp(s, t, P); render(); window.scrollTo(0, 0); } });
+    const TT = topicOf(s, t), ideas = (TT.learn && TT.learn.ideas) || [];
+    PPR.track({ P, DB, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.mk, allow:q.allow })), deadline: P.deadline, save, onTimeUp: () => { ppTimeUp(s, t, P); render(); window.scrollTo(0, 0); },
+      answerOf: k => P.ans[k] || "",
+      hints: k => { const q = qs.find(x => x.key === k); return q ? PPR.hintLadder({ q: q.q, mk: q.mk, model: q.m + " " + q.p.join(" "), points: q.p, cmd: ppTerm(q.q), topic: TT.title, ideas }) : []; },
+      challenge: () => PPR.challengeFrom([].concat(TT.tasks || [], TT.pool || []), qs.map(q => q.q)) });
     $("app").querySelectorAll(".ppq textarea").forEach(ta => { const k = ta.closest(".ppq").dataset.k;
       ta.addEventListener("input", () => { P.ans[k] = ta.value.slice(0, 4000); lastAct = Date.now(); count(); clearTimeout(ta._s); ta._s = setTimeout(save, 800); });
       ta.addEventListener("paste", e => { e.preventDefault(); toast("Type your own answer: pasting is turned off in past papers."); }); });
@@ -1269,7 +1274,7 @@ function ppReport(s, t, P){
     score: R.pct, right: R.got, n: R.max, lv: R.g, effort: Math.min(100, Math.round((P.ms || 0) / 60000 / PP_MIN * 100)), focus: 100,
     mins: Math.max(1, Math.round((P.ms || 0) / 60000)), secs: Math.round((P.ms || 0) / 1000), got: R.got, unsure: 0, need: R.miss.length, retry: false, fixed: 0,
     well: R.well.map(x => x.slice(0, 120)), improve: R.miss.slice(0, 8).map(m => ({ q: m.q.slice(0, 120), right: m.missing.join("; ").slice(0, 80), given: "", unsure: false })),
-    hints: 0, solutions: 0, totalMs: totals().ms, paper: true };
+    hints: PPR.hintsUsed(P), solutions: 0, totalMs: totals().ms, paper: true };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
   try { SDC.studyReport(ACCT, data); } catch(e){}

@@ -44,54 +44,210 @@ function banner(html, kind, ms){
   clearTimeout(b._t); b._t = setTimeout(() => b.remove(), ms || 9000);
 }
 R.banner = banner;
-R.stop = () => { if (T){ clearInterval(T.iv); document.removeEventListener("focusin", T.fi, true); T = null; } const c = document.getElementById("pprClock"); if (c) c.remove(); };
+R.stop = () => { if (T){ clearInterval(T.iv); document.removeEventListener("focusin", T.fi, true); document.removeEventListener("input", T.fi, true); T = null; } CTX = null; R._paused = false; const ch = document.getElementById("pprChal"); if (ch){ clearInterval(ch._iv); ch.remove(); } const c = document.getElementById("pprClock"); if (c) c.remove(); };
 /* the walking-man time bar at the top of every question: blue → green → orange → red as its time runs out */
 const COLS = [[.5, "#2F6FE4", "On track"], [.75, "#1E9E5A", "Good pace"], [1, "#F08A00", "Nearly out of time"], [Infinity, "#D7263D", "Over time: losing marks"]];
 const colFor = f => COLS.find(c => f < c[0]);
+/* a smooth colour: blue at the start, green at half time, orange at three-quarters, red when the time is up */
+const STOPS = [[0, [47, 111, 228]], [.5, [30, 158, 90]], [.75, [240, 138, 0]], [1, [215, 38, 61]]];
+const mixCol = f => { f = Math.max(0, Math.min(1, f)); let i = 0; while (i < STOPS.length - 2 && f > STOPS[i + 1][0]) i++;
+  const [a, ca] = STOPS[i], [b, cb] = STOPS[i + 1], t = (f - a) / (b - a); return "rgb(" + ca.map((v, k) => Math.round(v + (cb[k] - v) * t)).join(",") + ")"; };
+/* the walker, facing right: hips at (20,32), shoulders at (20,17); the far arm and leg are drawn lighter */
+const LEG = c => `<g class="pt"><line x1="20" y1="32" x2="20" y2="44" stroke="${c}"/><g class="ps"><line x1="20" y1="44" x2="20" y2="55" stroke="${c}"/><line x1="19" y1="55.5" x2="24.5" y2="55.5" stroke="${c}"/></g></g>`;
+const ARM = c => `<g class="pa"><line x1="20" y1="17" x2="20" y2="26" stroke="${c}"/><g class="pf"><line x1="20" y1="26" x2="20" y2="34" stroke="${c}"/></g></g>`;
+const WALKER = `<svg viewBox="0 0 40 60" aria-hidden="true"><g class="pb" fill="none" stroke-width="3.6" stroke-linecap="round">
+  <g class="l2">${ARM("#8C98B3")}${LEG("#8C98B3")}</g>
+  <line x1="20" y1="15" x2="20" y2="32" stroke="#1B2D4E" stroke-width="4.4"/><circle cx="21" cy="8.5" r="5.4" fill="#1B2D4E" stroke="none"/>
+  <g class="l1">${LEG("#1B2D4E")}${ARM("#1B2D4E")}</g></g></svg>`;
 function css(){
   if (document.getElementById("pprCss")) return;
   const st = document.createElement("style"); st.id = "pprCss";
   st.textContent = `.pprBar{margin:0 0 10px;font:700 12.5px/1.3 Arial,Helvetica,sans-serif}
 .pprBar .pprTop{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
-.pprBar .pprRail{position:relative;height:12px;border-radius:99px;background:#E6EAF2;margin:22px 14px 0}
-.pprBar .pprFill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;transition:width .9s linear,background .4s}
-.pprBar .pprMan{position:absolute;top:-25px;font-size:24px;line-height:1;transform:translateX(-50%);transition:left .9s linear}
-.pprBar .pprMan span{display:inline-block;transform:scaleX(-1)}
-.pprBar.on .pprMan span{animation:pprWalk .55s steps(2) infinite}
-.pprBar.over .pprMan span{animation:pprWalk .3s steps(2) infinite}
-.pprBar .pprFlag{position:absolute;right:-12px;top:-23px;font-size:20px}
-@keyframes pprWalk{0%{transform:scaleX(-1) translateY(0) rotate(-4deg)}100%{transform:scaleX(-1) translateY(-3px) rotate(4deg)}}
-@media (prefers-reduced-motion:reduce){.pprBar .pprMan span{animation:none!important}.pprBar .pprFill,.pprBar .pprMan{transition:none}}`;
+.pprBar .pprRail{position:relative;height:12px;border-radius:99px;background:#E6EAF2;margin:50px 16px 0}
+.pprBar .pprFill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;transition:width 1s linear,background-color 1s linear}
+.pprBar .pprMan{position:absolute;bottom:8px;width:34px;height:48px;margin-left:-17px;transition:left 1s linear}
+.pprBar .pprMan svg{width:34px;height:48px;overflow:visible;display:block}
+.pprBar .pprMan svg *{transform-box:view-box}
+.pprBar .pprFlag{position:absolute;right:-14px;bottom:8px;font-size:22px;line-height:1}
+.pprBar .pb{transform-origin:20px 32px}
+.pprBar .pt{transform-origin:20px 32px}.pprBar .ps{transform-origin:20px 44px}
+.pprBar .pa{transform-origin:20px 17px}.pprBar .pf{transform-origin:20px 26px}
+.pprBar.on .pb{animation:pBob 1.1s linear infinite}
+.pprBar.on .pt{animation:pThigh 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
+.pprBar.on .ps{animation:pShin 1.1s ease-in-out infinite}
+.pprBar.on .pa{animation:pArm 1.1s cubic-bezier(.45,.05,.55,.95) infinite}
+.pprBar.on .pf{animation:pFore 1.1s ease-in-out infinite}
+.pprBar.over .pb{animation:pRunBob .62s linear infinite}
+.pprBar.over .pt{animation:pRunThigh .62s cubic-bezier(.45,.05,.55,.95) infinite}
+.pprBar.over .ps{animation:pRunShin .62s ease-in-out infinite}
+.pprBar.over .pa{animation:pRunArm .62s cubic-bezier(.45,.05,.55,.95) infinite}
+.pprBar.over .pf{animation:pRunFore .62s ease-in-out infinite}
+.pprBar.on .l2,.pprBar.on .l2 *{animation-delay:-.55s!important}
+.pprBar.over .l2,.pprBar.over .l2 *{animation-delay:-.31s!important}
+@keyframes pBob{0%,50%,100%{transform:translateY(0)}25%,75%{transform:translateY(-1.6px)}}
+@keyframes pThigh{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(20deg)}}
+@keyframes pShin{0%{transform:rotate(2deg)}20%{transform:rotate(6deg)}50%{transform:rotate(12deg)}68%{transform:rotate(58deg)}86%{transform:rotate(18deg)}100%{transform:rotate(2deg)}}
+@keyframes pArm{0%,100%{transform:rotate(22deg)}50%{transform:rotate(-24deg)}}
+@keyframes pFore{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(-38deg)}}
+@keyframes pRunBob{0%,50%,100%{transform:translateY(0) rotate(9deg)}25%,75%{transform:translateY(-3.5px) rotate(9deg)}}
+@keyframes pRunThigh{0%,100%{transform:rotate(-42deg)}50%{transform:rotate(32deg)}}
+@keyframes pRunShin{0%{transform:rotate(10deg)}25%{transform:rotate(20deg)}50%{transform:rotate(40deg)}70%{transform:rotate(105deg)}88%{transform:rotate(45deg)}100%{transform:rotate(10deg)}}
+@keyframes pRunArm{0%,100%{transform:rotate(45deg)}50%{transform:rotate(-50deg)}}
+@keyframes pRunFore{0%,100%{transform:rotate(-70deg)}50%{transform:rotate(-95deg)}}
+@media (prefers-reduced-motion:reduce){.pprBar *{animation:none!important;transition:none!important}}
+.pprHint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.pprHBtn{font:800 12.5px Arial,Helvetica,sans-serif;padding:6px 12px;border-radius:99px;border:2px solid #B26A00;background:#FFF6E5;color:#7A4A00;cursor:pointer}
+.pprHBtn:disabled{border-color:#C9CED8;background:#F1F3F7;color:#8A93A5;cursor:not-allowed}
+.pprWal{color:#5B6477;font-weight:700}
+.pprHBox .pprH{margin-top:8px;padding:9px 12px;border-radius:10px;background:#FFF6E5;border-left:4px solid #F08A00;font-weight:600;line-height:1.45}
+#pprChal{position:fixed;inset:0;z-index:2147483400;background:rgba(15,25,45,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#pprChal .pprCard{background:#fff;color:#1B2D4E;border-radius:16px;max-width:560px;width:100%;padding:18px 20px;font:600 15px/1.45 Arial,Helvetica,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+#pprChal .pprOpt{display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px;border-radius:10px;border:2px solid #D5DBE6;background:#F7F9FC;font:700 15px Arial,Helvetica,sans-serif;cursor:pointer;color:#1B2D4E}
+#pprChal .pprOpt.ok{border-color:#1E9E5A;background:#E7F7EE}#pprChal .pprOpt.no{border-color:#D7263D;background:#FDECEE}
+#pprChal .pprT{height:10px;border-radius:99px;background:#E6EAF2;overflow:hidden;margin:10px 0}#pprChal .pprT i{display:block;height:100%;background:#2F6FE4;transition:width 1s linear}
+#pprChal .pprBtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#pprChal .pprBtns button{font:800 14px Arial,Helvetica,sans-serif;padding:9px 14px;border-radius:10px;border:0;cursor:pointer}`;
   document.head.appendChild(st);
 }
 function barFor(q){
   const box = document.querySelector(`[data-q="${q.key}"],[data-k="${q.key}"]`); if (!box) return null;
   let b = box.querySelector(":scope > .pprBar");
   if (!b){ b = document.createElement("div"); b.className = "pprBar"; b.setAttribute("aria-live", "off");
-    b.innerHTML = `<div class="pprTop"><span class="pprTxt"></span><span class="pprState"></span></div><div class="pprRail"><div class="pprFill"></div><div class="pprMan" aria-hidden="true"><span>🚶</span></div><div class="pprFlag" aria-hidden="true">🏁</div></div>`;
-    box.insertBefore(b, box.firstChild); }
+    b.innerHTML = `<div class="pprTop"><span class="pprTxt"></span><span class="pprState"></span></div><div class="pprRail"><div class="pprFill"></div><div class="pprMan" aria-hidden="true">${WALKER}</div><div class="pprFlag" aria-hidden="true">🏁</div></div>
+      <div class="pprHint"><button type="button" class="pprHBtn"></button><span class="pprWal"></span></div><div class="pprHBox"></div>`;
+    box.insertBefore(b, box.firstChild);
+    b.querySelector(".pprHBtn").onclick = () => useHint(q); }
   return b;
 }
 function paint(q, used, isCur, total){
   const b = barFor(q); if (!b) return;
   const f = used / q.allow, c = colFor(f), pos = Math.min(100, f * 100);
   b.classList.toggle("on", isCur && f < 1); b.classList.toggle("over", isCur && f >= 1);
-  b.querySelector(".pprFill").style.cssText = `width:${pos}%;background:${c[1]}`;
+  const col = mixCol(f), fill = b.querySelector(".pprFill"); fill.style.width = pos + "%"; fill.style.backgroundColor = col;
   b.querySelector(".pprMan").style.left = pos + "%";
-  b.querySelector(".pprMan span").textContent = f >= 1 ? "🏃" : "🚶";
   const d = R.deduct(q.mk, used, q.allow);
-  b.querySelector(".pprTxt").innerHTML = `⏱ Question ${q.n} time: <span style="color:${c[1]}">${R.fmtMin(used)}</span> of ${R.fmtMin(q.allow)}${d.lose ? ` · <span style="color:#D7263D">−${d.lose} mark${d.lose === 1 ? "" : "s"}</span>` : ""}`;
-  b.querySelector(".pprState").innerHTML = `<span style="color:${c[1]}">${isCur ? c[2] : used ? "Paused" : "Not started"}</span>`;
+  b.querySelector(".pprTxt").innerHTML = `⏱ Question ${q.n} time: <span style="color:${col};transition:color 1s linear">${R.fmtMin(used)}</span> of ${R.fmtMin(q.allow)}${d.lose ? ` · <span style="color:#D7263D">−${d.lose} mark${d.lose === 1 ? "" : "s"}</span>` : ""}`;
+  b.querySelector(".pprState").innerHTML = `<span style="color:${col}">${isCur ? c[2] : used ? "Paused" : "Not started"}</span>`;
+  paintHint(q, b);
 }
 R.costLine = (q, total) => { const pp = total ? q.mk * 0.1 / total * 100 : 0;
   return `every extra minute costs 10% of this question's ${q.mk} mark${q.mk === 1 ? "" : "s"}, which is about ${pp < 1 ? pp.toFixed(1) : Math.round(pp * 10) / 10}% of your whole paper score (up to half the question's marks)`; };
+/* ---------- hint points: a hint costs 5, a right answer in practice earns 1 (up to 15 a day),
+   a 30-second warm-up question when stuck on a past paper earns 10 ---------- */
+const WK = "pphint/wallet", COST = 5, WIN = 10, START = 10, DAY_CAP = 15, HMAX = 3, CHAL_SEC = 30;
+R.HINT_COST = COST; R.HINT_WIN = WIN;
+let CTX = null;   // the paper being tracked: { DB, P, o, total }
+R.wallet = DB => { const w = DB.topics[WK] = DB.topics[WK] || { pts: START, u: Date.now(), log: [] }; if (typeof w.pts !== "number") w.pts = START; w.log = w.log || []; return w; };
+const note = (w, d, why) => { w.u = Date.now(); w.log.push({ at: Date.now(), d, why: String(why || "").slice(0, 60) }); if (w.log.length > 200) w.log.splice(0, w.log.length - 200); };
+R.spend = (DB, n, why) => { const w = R.wallet(DB); if (w.pts < n) return false; w.pts -= n; note(w, -n, why); repaintHints(); return true; };
+R.earn = (DB, n, why) => { const w = R.wallet(DB); w.pts += n; note(w, n, why); repaintHints(); return true; };
+R.earnPractice = DB => { const w = R.wallet(DB), d = new Date().toDateString(); if (w.day !== d){ w.day = d; w.dayN = 0; } if ((w.dayN || 0) >= DAY_CAP) return false; w.dayN = (w.dayN || 0) + 1; R.earn(DB, 1, "practice"); return true; };
+R.hintsUsed = P => Object.values((P && P.hints) || {}).reduce((a, b) => a + b, 0);
+
+/* the hint ladder for a written question: never the answer, only how to think about it */
+const HSTOP = new Set("a an the of to in on at for by with and or but is are was were be been it its this that these those as from into than then so such any one two can will would should could has have had not no yes also more most very their there they them which what when where who why how your you our we he she his her".split(" "));
+const hw = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[\p{L}\p{N}]+/gu) || [];
+const stem = w => w.slice(0, Math.max(4, Math.min(6, w.length - 1)));
+R.mask = (text, model) => { const bad = new Set(hw(model).filter(w => w.length > 3 && !HSTOP.has(w)).map(stem));
+  return String(text || "").replace(/[\p{L}\p{N}]+/gu, w => { const l = w.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); return l.length > 3 && bad.has(stem(l)) ? "___" : w; }); };
+const CMDS = {
+  Calculate: ["work it out with numbers and show every step", "1) Write down what you are given. 2) Choose the formula or method that links it to what you want. 3) Put the numbers in and show each step. 4) Give the final answer, with its unit."],
+  Explain: ["give the reason or cause, not just what happens", "Make a point, then add 'because…' and 'this means that…'. Each separate reason usually earns a mark."],
+  Describe: ["say what it is like or what happens, in detail", "Go step by step, in order, using the topic's key words. One clear detail for each mark."],
+  Outline: ["give the main points briefly", "List the main points in short sentences. One point for each mark."],
+  State: ["give a short, precise answer", "One exact word, value or fact is enough. Use the proper key term, not a description of it."],
+  Identify: ["pick out the right thing clearly", "Name it exactly. You don't need to explain unless the question also says 'explain'."],
+  Define: ["give the exact meaning of the term", "Start with 'It is…' and give the meaning in one clear sentence, using the key term correctly."],
+  Compare: ["give similarities AND differences", "Write 'Both…' for something the same, and '…whereas…' for something different. Cover both things in each sentence."],
+  Evaluate: ["weigh up strengths and weaknesses, then judge", "Give a strength, then a limitation, then 'Overall, I think… because…'."],
+  Discuss: ["look at more than one side", "Give one side, then the other, then your conclusion with a reason."],
+  Justify: ["give reasons that support your answer", "State your answer, then back it up with evidence or a reason: 'This is because…'."],
+  Analyse: ["break it down and show how the parts link", "Pick out each part, then say what it shows or causes: 'This shows that…', 'This leads to…'."],
+  Suggest: ["use what you know in a new situation", "There may be more than one good answer. Give a sensible idea and the reason it would work."],
+  Write: ["write it accurately in full sentences", "Check the verb form, the word order and the agreement before you write. Re-read it once at the end."],
+  Translate: ["write the same meaning in the other language", "Do it chunk by chunk: who, does what, when. Then check verb endings and agreement."],
+  Read: ["find the answer in the text", "Go back to the text. Find the sentence the question is about and use its words as evidence."]
+};
+const CMAP = { calculate:"Calculate", work:"Calculate", find:"Calculate", solve:"Calculate", simplify:"Calculate", expand:"Calculate", factorise:"Calculate", factorize:"Calculate", convert:"Calculate", show:"Calculate", estimate:"Calculate", draw:"Calculate", plot:"Calculate",
+  explain:"Explain", why:"Explain", how:"Explain", describe:"Describe", outline:"Outline", state:"State", name:"State", give:"State", list:"State", what:"State", write:"Write", rewrite:"Write", correct:"Write", conjugate:"Write", translate:"Translate", "écris":"Write", "traduis":"Translate",
+  identify:"Identify", which:"Identify", classify:"Identify", define:"Define", compare:"Compare", contrast:"Compare", evaluate:"Evaluate", assess:"Evaluate", discuss:"Discuss", justify:"Justify", analyse:"Analyse", analyze:"Analyse", interpret:"Analyse", suggest:"Suggest", predict:"Suggest", read:"Read", use:"Explain" };
+R.cmdOf = (q, given) => { if (given && CMDS[given]) return given; const ws = hw(q); for (const w of ws.slice(0, 4)) if (CMAP[w]) return CMAP[w]; return /\d/.test(q) && /[=+×÷^]|\bcm\b|\bkg\b/.test(q) ? "Calculate" : "Explain"; };
+const kindOf = p => { const t = String(p || ""); if (t[0] === "#") return "the correct final value"; if (/method|working/i.test(t)) return "your working"; if (/^a correct reason/i.test(t)) return "a reason"; if (/^['‘"“]/.test(t.trim()) || /^states? /i.test(t)) return "the correct key term"; return "a key idea"; };
+/* h = { q, mk, model, points[], cmd, topic, ideas[] } → three hints, each a step closer, none with the answer */
+R.hintLadder = h => {
+  const cmd = R.cmdOf(h.q, h.cmd), C = CMDS[cmd] || CMDS.Explain, mk = h.mk || 1;
+  const kinds = (h.points || []).map(kindOf), cnt = {}; kinds.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+  const want = Object.keys(cnt).length ? " It looks for: " + Object.entries(cnt).map(([k, n]) => (n > 1 ? n + " × " : "") + k).join(", ") + "." : "";
+  const one = `🎯 What it's asking: "${cmd}" means ${C[0]}. It's worth ${mk} mark${mk > 1 ? "s" : ""}, so the marker wants ${mk} separate ${cmd === "Calculate" ? "step" : "point"}${mk > 1 ? "s" : ""}.${want}`;
+  const two = `🧱 Plan your answer: ${C[1]}`;
+  const qw = new Set(hw(h.q).filter(w => w.length > 3 && !HSTOP.has(w)).map(stem));
+  let best = "", sc = -1; (h.ideas || []).forEach(i => { const m = R.mask(i, h.model), blanks = (m.match(/___/g) || []).length, n = hw(i).filter(w => qw.has(stem(w))).length - blanks * 0.5; if (n > sc && blanks <= 3){ sc = n; best = m; } });
+  const three = `🧠 Memory jog${h.topic ? " (" + h.topic + ")" : ""}: ` + (best && sc > 0 ? `remember this idea from your learning: "${best}". How does it link to this question?` : `think back to the Learn page and the worked example for this topic. Jot down every key word you remember, then build your answer from them.`) + " Now try writing your answer.";
+  return [one, two, three];
+};
+function paintHint(q, b){
+  if (!CTX) return; const P = CTX.P, n = (P.hints || {})[q.key] || 0, w = R.wallet(CTX.DB), btn = b.querySelector(".pprHBtn"), box = b.querySelector(".pprHBox");
+  const full = n >= HMAX, poor = w.pts < COST;
+  btn.disabled = full || poor; btn.textContent = full ? "💡 No more hints for this question" : `💡 Hint ${n + 1} of ${HMAX} · costs ${COST} points`;
+  btn.title = poor && !full ? "You need 5 points. Earn them by getting topic practice questions right." : "";
+  b.querySelector(".pprWal").textContent = `You have ${w.pts} hint point${w.pts === 1 ? "" : "s"}${poor && !full ? ": earn more with right answers in topic practice" : ""}`;
+  if (box.dataset.n != n){ box.dataset.n = n; const H = n && CTX.o.hints ? CTX.o.hints(q.key) || [] : [];
+    box.innerHTML = H.slice(0, n).map(x => `<div class="pprH" dir="auto">${esc(x)}</div>`).join(""); }
+}
+function repaintHints(){ if (!CTX) return; CTX.o.qs.forEach(q => { const b = barFor(q); if (b) paintHint(q, b); }); }
+function useHint(q){
+  if (!CTX) return; const P = CTX.P; P.hints = P.hints || {}; const n = P.hints[q.key] || 0; if (n >= HMAX) return;
+  if (R.wallet(CTX.DB).pts < COST) return banner("You need 5 hint points for a hint. Get topic practice questions right (+1 each) to earn more.", "warn");
+  if (!P.hintOK && !confirm(`Use a hint for ${COST} points?\n\nPast-paper hints guide your thinking: they never give you the answer. Try your best first, then use a hint if you're really stuck.`)) return;
+  P.hintOK = 1; if (!R.spend(CTX.DB, COST, "hint")) return;
+  P.hints[q.key] = n + 1; repaintHints(); if (CTX.o.save) CTX.o.save();
+}
+
+/* the 30-second warm-up: offered (not often) when a student seems stuck on a past-paper question */
+R.challengeFrom = (tasks, avoid) => { const bad = new Set((avoid || []).map(x => hw(x).join(" ")));
+  const ok = (tasks || []).filter(x => x && x.q && (x.k === "mcq" && x.o && x.o.length >= 2 && x.o[x.a] != null || x.k === "tf") && !bad.has(hw(x.q).join(" ")));
+  if (!ok.length) return null; const x = ok[Math.floor(Math.random() * ok.length)];
+  return x.k === "tf" ? { q: String(x.q).replace(/^true or false:\s*/i, "True or false: "), o: ["True", "False"], a: x.a ? 0 : 1, x: x.x || "" } : { q: x.q, o: x.o.slice(), a: x.a, x: x.x || "" }; };
+function challenge(q, C){
+  const P = CTX.P; R._paused = true;
+  const d = document.createElement("div"); d.id = "pprChal"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+  d.innerHTML = `<div class="pprCard"><div style="font-weight:900;font-size:17px">🧩 Stuck on Question ${q.n}? Try a 30-second warm-up</div>
+    <p style="margin:6px 0 0;color:#5B6477">A quick question on the same topic. Get it right to win <b>${WIN} hint points</b>. Your time on Question ${q.n} pauses while you do it.</p>
+    <div class="pprBtns"><button type="button" data-x style="background:#E6EAF2;color:#1B2D4E">No thanks</button><button type="button" data-go style="background:#2F6FE4;color:#fff">Start (30 seconds)</button></div></div>`;
+  document.body.appendChild(d);
+  const close = () => { clearInterval(d._iv); d.remove(); R._paused = false; if (CTX && CTX.o.save) CTX.o.save(); };
+  d.querySelector("[data-x]").onclick = close;
+  d.querySelector("[data-go]").onclick = () => {
+    const card = d.querySelector(".pprCard"); let left = CHAL_SEC, done = false;
+    card.innerHTML = `<div style="display:flex;justify-content:space-between;font-weight:900"><span>🧩 Warm-up question</span><span data-s>${left}s</span></div><div class="pprT"><i style="width:100%"></i></div>
+      <div dir="auto" style="font-weight:800;font-size:16px">${esc(C.q)}</div>${C.o.map((t, i) => `<button type="button" class="pprOpt" data-o="${i}" dir="auto"><b>${"ABCDEF"[i]})</b> ${esc(t)}</button>`).join("")}<div data-r style="margin-top:10px"></div>`;
+    const end = (msg, good) => { if (done) return; done = true; clearInterval(d._iv); card.querySelectorAll(".pprOpt").forEach(b => { b.disabled = true; if (+b.dataset.o === C.a) b.classList.add("ok"); });
+      card.querySelector("[data-r]").innerHTML = `<div style="font-weight:800;color:${good ? "#1E9E5A" : "#D7263D"}">${msg}</div>${C.x ? `<div style="margin-top:4px;color:#5B6477" dir="auto">${esc(String(C.x).slice(0, 220))}</div>` : ""}<div class="pprBtns"><button type="button" data-back style="background:#2F6FE4;color:#fff">Back to Question ${q.n} →</button></div>`;
+      card.querySelector("[data-back]").onclick = close; };
+    card.querySelectorAll(".pprOpt").forEach(b => b.onclick = () => { const i = +b.dataset.o; if (i === C.a){ R.earn(CTX.DB, WIN, "warm-up"); P.chalWon = (P.chalWon || 0) + 1; end(`✓ Correct! +${WIN} hint points. Now use what you remembered on Question ${q.n}.`, true); } else { b.classList.add("no"); end("✗ Not this time. The right answer is highlighted. Use it to help you think about Question " + q.n + ".", false); } });
+    d._iv = setInterval(() => { left--; const s2 = card.querySelector("[data-s]"), bar = card.querySelector(".pprT i"); if (s2) s2.textContent = left + "s"; if (bar){ bar.style.width = (left / CHAL_SEC * 100) + "%"; if (left <= 10) bar.style.background = "#D7263D"; }
+      if (left <= 0) end("⏱ Time's up. The right answer is highlighted.", false); }, 1000);
+  };
+}
+/* stuck: at least 60% of the question's time used, nothing typed for a minute and very little written.
+   At most 2 warm-ups a paper, one per question, 6 minutes apart, never in the first 3 minutes. */
+function maybeChallenge(q, now){
+  const P = CTX.P, o = CTX.o; if (!o.challenge || R._paused || document.getElementById("pprChal")) return;
+  P.chalQ = P.chalQ || {}; if ((P.chalN || 0) >= 2 || P.chalQ[q.key] || now - (P.chalAt || 0) < 6 * MIN || now - (P.startedAt || P.at || now) < 3 * MIN) return;
+  const used = P.qms[q.key] || 0, len = String(o.answerOf ? o.answerOf(q.key) : "").trim().length;
+  if (used < q.allow * 0.6 || now - (CTX.typed[q.key] || 0) < MIN || len > Math.max(25, q.mk * 12)) return;
+  const C = o.challenge(q.key); P.chalQ[q.key] = 1; if (!C) return;
+  P.chalN = (P.chalN || 0) + 1; P.chalAt = now; challenge(q, C);
+}
 R.track = o => {
   R.stop(); css();
   const P = o.P; P.qms = P.qms || {}; P.warned = P.warned || {};
   const total = o.qs.reduce((a, q) => a + (q.mk || 0), 0);
   let cur = o.qs.length ? o.qs[0].key : null, last = Date.now();
-  const fi = e => { const el = e.target && e.target.closest && e.target.closest("[data-k],[data-q]"); if (el) cur = el.dataset.k || el.dataset.q; };
-  document.addEventListener("focusin", fi, true);
+  CTX = { DB: o.DB, P, o, total, typed: {} }; R._paused = false;
+  const fi = e => { const el = e.target && e.target.closest && e.target.closest("[data-k],[data-q]"); if (el) cur = el.dataset.k || el.dataset.q; if (e.type === "input" && cur) CTX.typed[cur] = Date.now(); };
+  document.addEventListener("focusin", fi, true); document.addEventListener("input", fi, true);
   let clock = document.getElementById("pprClock");
   if (!clock){ clock = document.createElement("div"); clock.id = "pprClock";
     clock.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:2147483200;background:#1B2D4E;color:#fff;padding:10px 14px;border-radius:12px;font:800 14px/1.35 Arial,Helvetica,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3);text-align:right";
@@ -99,9 +255,10 @@ R.track = o => {
   const tick = () => {
     const now = Date.now(), left = (P.deadline || o.deadline) - now, step = Math.min(5000, now - last); last = now;
     if (left <= 0){ R.stop(); banner("⏰ Time's up! Your paper is being marked now, as it stands.", "bad", 8000); o.onTimeUp(); return; }
-    if (!document.hidden && cur && step > 0){ P.qms[cur] = (P.qms[cur] || 0) + step; }
+    if (!document.hidden && cur && step > 0 && !R._paused){ P.qms[cur] = (P.qms[cur] || 0) + step; }
     const q = o.qs.find(x => x.key === cur);
     o.qs.forEach(x => paint(x, P.qms[x.key] || 0, x.key === cur, total));
+    if (q && o.DB) try { maybeChallenge(q, now); } catch(e){}
     if (q){ const used = P.qms[q.key] || 0, w = P.warned[q.key] || 0;
       if (used >= q.allow * .75 && !P.warned["o" + q.key]){ P.warned["o" + q.key] = 1; banner(`🟠 Question ${q.n}: a quarter of its time is left (${R.fmtMin(q.allow - used)}). Start finishing this answer.`, "warn", 6000); }
       if (used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`🔴 Question ${q.n}: its ${R.fmtMin(q.allow)} is up. From now on, ${R.costLine(q, total)}. Finish and move on.`, "bad", 12000); }

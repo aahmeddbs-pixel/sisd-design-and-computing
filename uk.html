@@ -12,7 +12,7 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
-<script src="pp-rules.js?v=20261129b"></script>
+<script src="pp-rules.js?v=20261129c"></script>
 <script src="uk/sealed.js?v=20261125a"></script>
 <script src="uk/baby/videos.js?v=20261121d"></script>
 <script src="uk/baby/sambusa.js?v=20261121e"></script>
@@ -829,6 +829,7 @@ function check(s, t, r, i, task, isRetry, list, pos){
   if (task.k === "num" && m.bad) return toast("Type a number only, for example 12 or -3.5");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
   const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
+  if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for exam papers (you have " + PPR.wallet(DB).pts + ")");
   if (isRetry){ o.retry = o.retry || {}; o.retry[i] = rec; } else { o.ans[i] = rec; o.i = i; }
   save(); showAfter(s, t, r, i, task, rec, isRetry, list, pos); explain(task, rec, S[s].rtl);
 }
@@ -1159,7 +1160,11 @@ function ukRenderPaper(s, pid){
   $("app").querySelectorAll(".exa").forEach(ta => ta.addEventListener("input", () => { A.ans[ta.dataset.q] = ta.value.slice(0, 8000); count(); clearTimeout(ta._t); ta._t = setTimeout(save, 800); }));
   $("app").querySelectorAll(".exa").forEach(ta => ta.addEventListener("paste", e => { e.preventDefault(); toast("Type your own answer: pasting is turned off in exam papers."); }));
   $("ukDone").onclick = () => { const n = count(); if (n < qs.length && !confirm(`You have answered ${n} of ${qs.length} questions. Finish now? Unanswered questions get 0.`)) return; ukMark(s, P, A, false); render(); window.scrollTo(0, 0); };
-  PPR.track({ P: A, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.m, allow:q.allow })), deadline: A.deadline, save, onTimeUp: () => { ukMark(s, P, A, true); render(); window.scrollTo(0, 0); } });
+  const topicFor = q => SUB.topics.find(x => x.title.toLowerCase() === String(q.t || "").toLowerCase()) || SUB.topics.find(x => String(q.t || "").toLowerCase().includes(x.title.toLowerCase()) || x.title.toLowerCase().includes(String(q.t || "").toLowerCase()));
+  PPR.track({ P: A, DB, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.m, allow:q.allow })), deadline: A.deadline, save, onTimeUp: () => { ukMark(s, P, A, true); render(); window.scrollTo(0, 0); },
+    answerOf: k => A.ans[k] || "",
+    hints: k => { const q = qs.find(x => x.key === k); if (!q) return []; const T2 = topicFor(q); return PPR.hintLadder({ q: q.q, mk: q.m, model: q.a, cmd: q.c, topic: q.t, ideas: (T2 && T2.learn && T2.learn.ideas) || [] }); },
+    challenge: k => { const q = qs.find(x => x.key === k), T2 = q && topicFor(q), pool = T2 ? [].concat(T2.tasks || [], T2.pool || []) : [].concat(...SUB.topics.map(x => x.tasks || [])); return PPR.challengeFrom(pool, qs.map(x => x.q)); } });
 }
 function ukRenderResult(s, P, A){
   const SUB = S[s], R = ukResult(P, A), col = R.pct >= 65 ? "var(--ok)" : R.pct >= 50 ? "var(--warn)" : "var(--bad)", st = ukPS(s, P.id);
@@ -1198,7 +1203,7 @@ function ukReport(s, P, A){
   const data = { course:"uk", year: S[s].year, revision: !!S[s].revision, student: AUTHD.name, subject: S[s].name, sid: s, topic: "Exam practice · " + P.title + " · Grade " + (R.g || "U") + " (" + R.pct + "%)", tid: "paper-" + P.id + "-" + A.n, round: A.n, level: "", strand: P.info,
     grade: PPR.gradeText("uk", R.g), gradeWord: PPR.gradeWord("uk", R.g), ded: R.ded, timedOut: !!A.timedOut,
     score: R.pct, right: R.got, n: R.max, lv: 0, effort: Math.max(0, Math.round(100 * R.qs.filter(q => String(A.ans[q.key] || "").trim()).length / R.qs.length - R.ded * 4 - (A.timedOut ? 10 : 0))), focus: 100, mins: Math.max(1, Math.round((A.ms || 0) / 60000)), secs: Math.round((A.ms || 0) / 1000), got: 0, unsure: 0, need: 0, retry: false, fixed: 0,
-    well: R.well.map(x => x.slice(0, 120)), improve: lost.slice(0, 8), hints: 0, solutions: 0, totalMs: totals().ms, progress: progressAll(), paper: true,
+    well: R.well.map(x => x.slice(0, 120)), improve: lost.slice(0, 8), hints: PPR.hintsUsed(A), solutions: 0, totalMs: totals().ms, progress: progressAll(), paper: true,
     topics: Object.entries(R.byT).map(([t, b]) => t + ": " + PPR.half(b.got) + "/" + b.m) };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
