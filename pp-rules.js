@@ -45,9 +45,50 @@ function banner(html, kind, ms){
 }
 R.banner = banner;
 R.stop = () => { if (T){ clearInterval(T.iv); document.removeEventListener("focusin", T.fi, true); T = null; } const c = document.getElementById("pprClock"); if (c) c.remove(); };
+/* the walking-man time bar at the top of every question: blue → green → orange → red as its time runs out */
+const COLS = [[.5, "#2F6FE4", "On track"], [.75, "#1E9E5A", "Good pace"], [1, "#F08A00", "Nearly out of time"], [Infinity, "#D7263D", "Over time: losing marks"]];
+const colFor = f => COLS.find(c => f < c[0]);
+function css(){
+  if (document.getElementById("pprCss")) return;
+  const st = document.createElement("style"); st.id = "pprCss";
+  st.textContent = `.pprBar{margin:0 0 10px;font:700 12.5px/1.3 Arial,Helvetica,sans-serif}
+.pprBar .pprTop{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.pprBar .pprRail{position:relative;height:12px;border-radius:99px;background:#E6EAF2;margin:22px 14px 0}
+.pprBar .pprFill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;transition:width .9s linear,background .4s}
+.pprBar .pprMan{position:absolute;top:-25px;font-size:24px;line-height:1;transform:translateX(-50%);transition:left .9s linear}
+.pprBar .pprMan span{display:inline-block;transform:scaleX(-1)}
+.pprBar.on .pprMan span{animation:pprWalk .55s steps(2) infinite}
+.pprBar.over .pprMan span{animation:pprWalk .3s steps(2) infinite}
+.pprBar .pprFlag{position:absolute;right:-12px;top:-23px;font-size:20px}
+@keyframes pprWalk{0%{transform:scaleX(-1) translateY(0) rotate(-4deg)}100%{transform:scaleX(-1) translateY(-3px) rotate(4deg)}}
+@media (prefers-reduced-motion:reduce){.pprBar .pprMan span{animation:none!important}.pprBar .pprFill,.pprBar .pprMan{transition:none}}`;
+  document.head.appendChild(st);
+}
+function barFor(q){
+  const box = document.querySelector(`[data-q="${q.key}"],[data-k="${q.key}"]`); if (!box) return null;
+  let b = box.querySelector(":scope > .pprBar");
+  if (!b){ b = document.createElement("div"); b.className = "pprBar"; b.setAttribute("aria-live", "off");
+    b.innerHTML = `<div class="pprTop"><span class="pprTxt"></span><span class="pprState"></span></div><div class="pprRail"><div class="pprFill"></div><div class="pprMan" aria-hidden="true"><span>🚶</span></div><div class="pprFlag" aria-hidden="true">🏁</div></div>`;
+    box.insertBefore(b, box.firstChild); }
+  return b;
+}
+function paint(q, used, isCur, total){
+  const b = barFor(q); if (!b) return;
+  const f = used / q.allow, c = colFor(f), pos = Math.min(100, f * 100);
+  b.classList.toggle("on", isCur && f < 1); b.classList.toggle("over", isCur && f >= 1);
+  b.querySelector(".pprFill").style.cssText = `width:${pos}%;background:${c[1]}`;
+  b.querySelector(".pprMan").style.left = pos + "%";
+  b.querySelector(".pprMan span").textContent = f >= 1 ? "🏃" : "🚶";
+  const d = R.deduct(q.mk, used, q.allow);
+  b.querySelector(".pprTxt").innerHTML = `⏱ Question ${q.n} time: <span style="color:${c[1]}">${R.fmtMin(used)}</span> of ${R.fmtMin(q.allow)}${d.lose ? ` · <span style="color:#D7263D">−${d.lose} mark${d.lose === 1 ? "" : "s"}</span>` : ""}`;
+  b.querySelector(".pprState").innerHTML = `<span style="color:${c[1]}">${isCur ? c[2] : used ? "Paused" : "Not started"}</span>`;
+}
+R.costLine = (q, total) => { const pp = total ? q.mk * 0.1 / total * 100 : 0;
+  return `every extra minute costs 10% of this question's ${q.mk} mark${q.mk === 1 ? "" : "s"}, which is about ${pp < 1 ? pp.toFixed(1) : Math.round(pp * 10) / 10}% of your whole paper score (up to half the question's marks)`; };
 R.track = o => {
-  R.stop();
+  R.stop(); css();
   const P = o.P; P.qms = P.qms || {}; P.warned = P.warned || {};
+  const total = o.qs.reduce((a, q) => a + (q.mk || 0), 0);
   let cur = o.qs.length ? o.qs[0].key : null, last = Date.now();
   const fi = e => { const el = e.target && e.target.closest && e.target.closest("[data-k],[data-q]"); if (el) cur = el.dataset.k || el.dataset.q; };
   document.addEventListener("focusin", fi, true);
@@ -60,10 +101,12 @@ R.track = o => {
     if (left <= 0){ R.stop(); banner("⏰ Time's up! Your paper is being marked now, as it stands.", "bad", 8000); o.onTimeUp(); return; }
     if (!document.hidden && cur && step > 0){ P.qms[cur] = (P.qms[cur] || 0) + step; }
     const q = o.qs.find(x => x.key === cur);
+    o.qs.forEach(x => paint(x, P.qms[x.key] || 0, x.key === cur, total));
     if (q){ const used = P.qms[q.key] || 0, w = P.warned[q.key] || 0;
-      if (used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`⏱ Question ${q.n}: you've used its ${Math.round(q.allow / MIN)} minute${q.allow >= 2 * MIN ? "s" : ""}. Finish this answer and move on: every extra minute now costs marks.`, "warn"); }
-      else if (used >= q.allow + GRACE + w * MIN && w >= 1){ P.warned[q.key] = w + 1; const d = R.deduct(q.mk, used, q.allow);
-        banner(`⏱ Question ${q.n} is ${d.overMin} minute${d.overMin > 1 ? "s" : ""} over time: −${d.lose} mark${d.lose === 1 ? "" : "s"} so far. Move on to the next question.`, "bad"); }
+      if (used >= q.allow * .75 && !P.warned["o" + q.key]){ P.warned["o" + q.key] = 1; banner(`🟠 Question ${q.n}: a quarter of its time is left (${R.fmtMin(q.allow - used)}). Start finishing this answer.`, "warn", 6000); }
+      if (used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`🔴 Question ${q.n}: its ${R.fmtMin(q.allow)} is up. From now on, ${R.costLine(q, total)}. Finish and move on.`, "bad", 12000); }
+      else if (used >= q.allow + GRACE + w * MIN && w >= 1){ P.warned[q.key] = w + 1; const d = R.deduct(q.mk, used, q.allow), pp = total ? d.lose / total * 100 : 0;
+        banner(`🔴 Question ${q.n} is ${d.overMin} minute${d.overMin > 1 ? "s" : ""} over time: −${d.lose} mark${d.lose === 1 ? "" : "s"} so far (−${Math.round(pp * 10) / 10}% of your paper score). Remember, ${R.costLine(q, total)}. Move on now.`, "bad", 12000); }
     }
     [10, 5, 1].forEach(m => { const k = "left" + m; if (left <= m * MIN && !P.warned[k]){ P.warned[k] = 1; banner(`⏳ ${m} minute${m > 1 ? "s" : ""} left on this paper. When time is up it is marked as it stands.`, m === 1 ? "bad" : "warn"); } });
     const qu = q ? P.qms[q.key] || 0 : 0;
