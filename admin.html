@@ -1100,6 +1100,9 @@ function students(opt){
   const gone = {};
   ROWS.forEach(r => { if (r.type !== "admindelete" || !r.student || !r.student.key) return; const k = r.partial ? r.student.key + "#" + (r.student.course || "") : r.student.key; gone[k] = Math.max(gone[k] || 0, r.when); });
   SDC.DELETED.forEach(d => { gone["e:" + d.email] = Math.max(gone["e:" + d.email] || 0, d.at); });
+  // restored by the super admin after the delete (♻️ RESTORE): shown again, with all their work
+  ROWS.forEach(r => { if (r.type !== "adminundelete" || !r.student || !r.student.key) return; const k = r.student.key;
+    Object.keys(gone).forEach(g => { if ((g === k || g.indexOf(k + "#") === 0) && gone[g] <= (r.when || 0)) delete gone[g]; }); });
   Object.values(S).forEach(s => { s.seen = Math.max(s.active || 0, s.last || 0, s.when || 0);
     if (s.seen && /^\d+$/.test(String(s.grade || ""))) s.grade = String(Math.min(12, +SDC.rolled(s.grade, s.seen))); });   // moved up on 1 September
   const reborn = (s, at) => (s.signupAt || 0) > at || (s.created || 0) > at;
@@ -1388,7 +1391,8 @@ async function healDeletes(){
    course entry for each of these students is deleted with a signed change, so their login stops working on every
    computer, open pages sign them out, and they no longer show anywhere. First names only (Aisha, Malika) are matched
    only on accounts he had already deleted from this dashboard, so another Aisha or Malika is never touched. */
-const PURGE = { full:["sofia bardin", "talia boueiz", "sasha montavon"], deletedFirst:["aisha", "malika"], before:Date.parse("2026-11-17T23:59:59+04:00") };
+/* 30 Nov 2026: Talia Boueiz and Sasha Montavon taken off this list at Mr. Ahmed's request and restored (see RESTORE below). */
+const PURGE = { full:["sofia bardin"], deletedFirst:["aisha", "malika"], before:Date.parse("2026-11-17T23:59:59+04:00") };
 let purging = false;
 async function purgeNamed(){
   if (!isSuper() || purging || !canChange() || !ROWS.length) return; purging = true;
@@ -1420,6 +1424,52 @@ async function purgeNamed(){
   if (done.length){ try { SDC.flush(); } catch(e){} renderStudents();
     const n = document.createElement("div"); n.className = "notice ok"; n.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;max-width:560px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:14px 16px";
     n.innerHTML = `<b>🗑 Deleted completely:</b> ${done.map(esc).join(", ")}. They can't sign in any more and no longer show on the dashboard. <button class="btn sm" style="margin-left:8px">OK</button>`;
+    n.querySelector("button").onclick = () => n.remove(); document.body.appendChild(n); }
+}
+/* ♻️ Accounts Mr. Ahmed asked to bring back (30 Nov 2026): Talia Boueiz and Sasha Montavon were deleted by the
+   automatic clean-up above. Runs on its own on the super admin dashboard, once: a signed change puts back the course,
+   grade, teacher, level and class they had before the delete, so their login (same PIN or password) works again on
+   every computer, and they show on the dashboard again. Their work was never removed from the online save sheets:
+   it comes back on whichever computer they sign in on. */
+const RESTORE = ["talia boueiz", "sasha montavon"];
+let restoring = false;
+async function restoreNamed(){
+  if (!isSuper() || restoring || !canChange() || !ROWS.length || !window.SDC || !SDC.lookup) return; restoring = true;
+  const done = [], seenK = new Set(), nm = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const match = n => RESTORE.some(f => n === f || (n.startsWith(f.split(" ")[0] + " ") && n.endsWith(" " + f.split(" ").pop())));
+  try {
+    const all = students({ all:true });
+    for (const s of all){
+      if (!match(nm(s.name)) || seenK.has(s.key)) continue; seenK.add(s.key);
+      const entries = all.filter(x => x.key === s.key);
+      const id = await SDC.idOf(s.email || "", s.name);
+      let objs = []; try { for (const r of await SDC.rows("S", id, 30)){ const o = await SDC.verify(r.text); if (o && o.k === id) objs.push(o); } } catch(e){ continue; }
+      objs.sort((a, b) => (b.at || 0) - (a.at || 0));
+      const lastDel = ROWS.filter(r => r.type === "admindelete" && r.student && r.student.key === s.key).reduce((m, r) => Math.max(m, r.when || 0), 0);
+      const undone = ROWS.some(r => r.type === "adminundelete" && r.student && r.student.key === s.key && (r.when || 0) >= lastDel);
+      if (undone) continue;   // already restored from this dashboard (the online sheet can take a few minutes to show the change)
+      const at = Date.now();
+      if (!objs[0] || objs[0].del){   // still blocked: put back what they had before the delete
+        const before = objs.find(o => !o.del && o.c);
+        let o;
+        if (before){ o = Object.assign({}, before, { at, rs:1 }); delete o.del; }
+        else { const cs = entries.find(x => x.course === "cs"), ds = entries.find(x => x.course === "design" || x.course === "it"), m = ds || cs || s;
+          o = cs && ds ? { k:id, c:ds.course, also:"cs", g:String(ds.grade || ""), t:ds.teacher || "", cls:ds.cls || "", at, rs:1 }
+            : { k:id, c:m.course, g:String(m.grade || ""), t:m.teacher || "", l: m.course === "cs" ? m.level || "" : "", cls: m.course !== "cs" ? m.cls || "" : "", at, rs:1 }; }
+        SDC.sendRow("S", id, await signAssign(o));
+      }
+      for (const x of entries){
+        const ex = { student:{ name:x.name, email:x.email || "", key:x.key, course:x.course || "" } };
+        SDC.log("adminundelete", { name:"(admin)", course:x.course || "", grade:x.grade || "", teacher:x.teacher || "" }, ex);
+        ROWS.push(Object.assign({ sdc:1, type:"adminundelete", when:at, acct:{ name:"(admin)" } }, ex));
+      }
+      done.push(s.name + " (" + entries.map(x => C[x.course] ? C[x.course].name : x.course).join(" + ") + ")");
+    }
+  } catch(e){ console.warn("restore", e); }
+  restoring = false;
+  if (done.length){ try { SDC.flush(); } catch(e){} renderStudents();
+    const n = document.createElement("div"); n.className = "notice ok"; n.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;max-width:560px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:14px 16px";
+    n.innerHTML = `<b>♻️ Restored:</b> ${done.map(esc).join(", ")}. They can sign in again with the same PIN or password, with the same course, grade and class, and all their saved work. <button class="btn sm" style="margin-left:8px">OK</button>`;
     n.querySelector("button").onclick = () => n.remove(); document.body.appendChild(n); }
 }
 function deleteStudent(s){
@@ -2281,7 +2331,7 @@ function renderStudy(){
       <div class="scroll" style="margin-top:6px"><table class="tbl"><tr><th>When</th><th>Topic</th><th>Score</th><th>Effort</th><th>Work time</th><th>Strengths and gaps</th></tr>${recent || `<tr><td colspan="6" class="muted">No finished topics yet.</td></tr>`}</table></div>
     </div>`; }).join("");
 }
-function renderAll(){ setTimeout(lessonPopups, 800); setTimeout(purgeNamed, 1500); renderHP(); renderResets(); renderUnlocks(); renderSlow(); renderVerifyWaiting(); renderDesignRequests(); renderStudents(); renderLog(); try { renderStudy(); } catch(e){} try { renderGameDev(); } catch(e){} setTimeout(healDeletes, 1500); }
+function renderAll(){ setTimeout(lessonPopups, 800); setTimeout(purgeNamed, 1500); setTimeout(restoreNamed, 2500); renderHP(); renderResets(); renderUnlocks(); renderSlow(); renderVerifyWaiting(); renderDesignRequests(); renderStudents(); renderLog(); try { renderStudy(); } catch(e){} try { renderGameDev(); } catch(e){} setTimeout(healDeletes, 1500); }
 /* ---------- students who signed up but can't get in because they haven't verified their email ---------- */
 /* ---------- students who've been stuck on one task for a long time (after two reminders on their screen) ---------- */
 function renderSlow(){
