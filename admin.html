@@ -10,7 +10,7 @@
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script src="/python-pathways/pp-sync.js?v=20261126auto"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261128otp"></script>
+<script src="sdc.js?v=20261130fast"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261116gd"></script>
 <style>
 :root{
@@ -209,7 +209,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
     <section id="t-switches" class="hidden">
       <div class="card">
         <h2>Criteria switches (Design and IT)</h2>
-        <p class="muted small" style="margin-top:4px">Switch a criterion on and it opens for every student in that unit. Changes reach every computer within about 5 minutes.</p>
+        <p class="muted small" style="margin-top:4px">Switch a criterion on and it opens for every student in that unit. Changes reach every computer within about a minute.</p>
         <div class="scroll" style="margin-top:10px"><table class="tbl" id="swTbl"></table></div>
         <h2 style="margin-top:22px">Computer Science units</h2>
         <p class="muted small" style="margin-top:4px">Switch on <b>Unit</b> to show the unit to Grade 7 Computer Science students (a card appears above their Python lessons). Then open each stage when the class is ready. A stage only opens if the unit is on.</p>
@@ -341,6 +341,7 @@ async function publishCourseState(next){
   const action = form[2] ? `https://docs.google.com/forms/d/${form[1] || ""}${form[2]}/formResponse` : SDC.CONTROL.form;
   const entry = ((dc.controlForm || "").match(/entry\.(\d+)=/) || [])[1]; const p = new URLSearchParams(); p.append(entry ? "entry." + entry : SDC.CONTROL.entry, JSON.stringify(signed));
   if (!(await gfSend(action, p))) return false;
+  try { SDC.publishFast(signed); } catch(e){}   // the same signed state into the live sync sheet: students get it within about a minute, not 5
   store(PENDING_KEY, signed); STATE = Object.assign({}, body, acfg ? { acfg } : {}); return true;
 }
 
@@ -1962,11 +1963,14 @@ async function renderTeachers(){
 function confirmBox(msg){ return window.confirm(msg); }
 
 /* ---------------- criteria switches (super admin) ---------------- */
-const UNITS = [["6","G6 Design"],["7","G7 Design"],["8","G8 Design"],["10","G10 Design (ePortfolio)"],["10HH","G10 IT (Harvest Hub)"],["10IT","G10 IT"]];
+/* 30 Nov 2026: the 2026–27 Grade 10 units (Resilient Design 10RD, Game Development 10GD) were missing here, so their
+   switches could never be turned on and students kept the course file's default (Criterion A only). */
+const UNITS = [["6","G6 Design"],["7","G7 Design"],["8","G8 Design"],["10RD","G10 Design · A Future with Resilient Design (ePortfolio)"],["10GD","G10 IT · Game Development"],["10IT","G10 IT · Networks & Cybersecurity"],["10HH","G10 IT · Harvest Hub"],["10","G10 Design · Revealing the Unseen (last year's: only students who started it)"]];
 let SW = null;
 async function renderSwitches(){
   $("swTbl").innerHTML = `<tr><td class="muted">Loading…</td></tr>`;
   await loadCourseState(); SW = JSON.parse(JSON.stringify(STATE.unlocks || {}));
+  try { const dc = await designConfig(), base = dc.unlocks || {}; UNITS.forEach(([g]) => { if (!SW[g] && base[g]) SW[g] = Object.assign({}, base[g]); }); } catch(e){}   // a unit never switched here shows what students see now (the course file's default)
   $("swTbl").innerHTML = `<tr><th>Unit</th>${["A","B","C","D"].map(c => `<th>Criterion ${c}</th>`).join("")}</tr>` + UNITS.map(([g, l]) => `<tr><td><b>${esc(l)}</b></td>${["A","B","C","D"].map(c => `<td><button class="sw" role="switch" aria-label="${esc(l)} Criterion ${c}" aria-checked="${!!(SW[g] && SW[g][c])}" data-g="${g}" data-c="${c}"></button></td>`).join("")}</tr>`).join("");
   $("swTbl").querySelectorAll(".sw").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", on); SW[b.dataset.g] = SW[b.dataset.g] || {}; SW[b.dataset.g][b.dataset.c] = on; });
   const GK = "cs7gd", gs = SW[GK] || {}, cols = [["on","Unit"],["s1","Stage 1: Game Idea<br><span class='muted small'>Weeks 1–2</span>"],["s2","Stage 2: Level Design<br><span class='muted small'>Weeks 3–4</span>"],["s3","Stage 3: Build &amp; Test<br><span class='muted small'>Weeks 5–8</span>"],["s4","Stage 4: Evaluate<br><span class='muted small'>Weeks 9–10</span>"]];
@@ -1976,7 +1980,7 @@ async function renderSwitches(){
 }
 $("swGo").onclick = async () => { $("swGo").disabled = true;
   const ok = await publishCourseState(Object.assign({}, STATE, { unlocks: SW }));
-  $("swMsg").innerHTML = `<div class="notice ${ok ? "ok" : "bad"}">${ok ? "Applied. Students see the change within about 5 minutes." : "Google Forms couldn't be reached. Try again."}</div>`; $("swGo").disabled = false; };
+  $("swMsg").innerHTML = `<div class="notice ${ok ? "ok" : "bad"}">${ok ? "Applied. Students see the change within about a minute (students already on the page get it automatically; pressing Refresh shows it straight away)." : "Google Forms couldn't be reached. Try again."}</div>`; $("swGo").disabled = false; };
 
 /* ---- class logins: every student's username and password (Design / IT) or name and PIN (Computer Science) ----
    Teachers see only their own classes. Design passwords are kept as a copy only the staff reset key can open. */

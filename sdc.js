@@ -370,8 +370,29 @@ function csvRows(t){
   if (cur || row.length){ row.push(cur); R.push(row); }
   return R;
 }
-/* latest admin-signed state + teacher access requests */
+/* ---------- fast switches (30 Nov 2026) ----------
+   Google only republishes the switches sheet's CSV about every 5 minutes, so a criterion switched on took ~5 minutes
+   to reach students. The super admin now also writes the same admin-signed state into the sync sheet, which is read
+   live (seconds). Only states carrying the super admin's signature are trusted, so nobody else can open a criterion. */
+async function fastState(){
+  if (offline()) return null;
+  let best = null;
+  try { for (const r of await rows("SWST", "switches", 5)){
+    try { const d = JSON.parse(r.text); if (d && d.unlocks && (!best || String(d.t) > String(best.t)) && await verifyState(d)) best = d; } catch(e){} } } catch(e){}
+  return best;
+}
+function publishFast(signed){
+  try { const s = Object.assign({}, signed); delete s.acfg; sendRow("SWST", "switches",JSON.stringify(s)); flush(); return true; } catch(e){ return false; }
+}
+/* latest admin-signed state + teacher access requests (the published sheet and the fast copy are read at the same time; the newest wins) */
 async function loadState(csvUrl){
+  const fastP = fastState().catch(() => null);
+  let slow; try { slow = await loadStateCsv(csvUrl); } catch(e){ const f = await fastP; if (f) return { state:f, requests:[] }; throw e; }
+  const f = await fastP;
+  if (f && (!slow.state || String(f.t) > String(slow.state.t))) slow.state = Object.assign({}, f, slow.state && slow.state.acfg && !f.acfg ? { acfg: slow.state.acfg } : {});
+  return slow;
+}
+async function loadStateCsv(csvUrl){
   const url = csvUrl || CONTROL.csv, r = await fetch(url + (url.includes("?") ? "&" : "?") + "cb=" + Date.now(), { cache:"no-store" });
   if (!r.ok) throw new Error("The switches sheet could not be read.");
   const rows = csvRows(await r.text()); let state = null; const reqs = [];
@@ -1742,7 +1763,7 @@ const watch = (() => {
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
 return { adminStatus, adminUnlock, adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
-  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
+  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
 /* ---------- Readable everywhere: light mode, dark mode, any screen ----------
