@@ -120,6 +120,15 @@ async function testerPw(email, pw){
 /* accounts the super admin asked to delete straight away (no 30-day wait) */
 const DELETED = [{ email:"ahmed.dbs@gmail.com", at:Date.parse("2026-11-02T14:50:00Z") }, { email:"aahmed.dbs@gmail.com", at:Date.parse("2026-11-02T14:50:00Z") }];
 const fixedDeletion = e => DELETED.find(d => d.email === normEmail(e)) || null;
+/* 30 Nov 2026: accounts deleted by mistake and brought back at Mr. Ahmed's request (Talia Boueiz, Sasha Montavon).
+   Any deletion of these accounts made up to the end of 30 Nov 2026 is ignored everywhere (sign-in, open pages, sign-up),
+   so they keep their login, course, grade, class and work. A deletion made after that still works as normal. */
+const RESTORED = { names:[["talia", "boueiz"], ["sasha", "montavon"]], until:Date.parse("2026-11-30T23:59:59+04:00") };
+function restoredAcct(email, name, at){
+  if (!(at <= RESTORED.until)) return false;
+  const w = String(name || "").trim().toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(Boolean), local = normEmail(email).split("@")[0].replace(/[^a-z.]/g, "");
+  return RESTORED.names.some(([f, l]) => (w[0] === f && w[w.length - 1] === l) || w.join("") === f + l || local === f + "." + l || local === f + l);
+}
 const normName = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
 function keyOf(email, name){ const e = normEmail(email); return e ? "e:" + e : "n:" + normName(name); }
 async function idOf(email, name){ return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode("sdc|" + keyOf(email, name))))).slice(0, 32); }
@@ -324,9 +333,11 @@ function lookup(email, name){
 }
 async function lookup0(email, name){
   const id = await idOf(email, name);
-  const [S, G] = await Promise.all([rows("S", id, 20), rows("G", id, 50)]);
+  const [S, G] = await Promise.all([rows("S", id, 60), rows("G", id, 50)]);
   let assign = null;
-  for (const r of S){ const o = await verify(r.text); if (o && o.k === id){ assign = o; break; } }
+  for (const r of S){ const o = await verify(r.text); if (o && o.k === id){
+    if (o.del && restoredAcct(email, name, o.at)) continue;   // a deletion that has been undone (RESTORED): use the settings from before it
+    assign = o; break; } }
   const fd = fixedDeletion(email); if (fd && (!assign || !(assign.at > fd.at))) assign = { k:id, del:true, at:fd.at };
   let reg = null;
   for (const r of G){ try { const o = JSON.parse(r.text); if (o && course(o.c) && (!reg || r.ver < reg.ver)) reg = Object.assign({ ver:r.ver }, o); } catch(e){} }
@@ -1762,7 +1773,7 @@ const watch = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(check, 2000); });
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
-return { adminStatus, adminUnlock, adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
+return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
   log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
