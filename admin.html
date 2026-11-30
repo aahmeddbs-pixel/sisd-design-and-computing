@@ -156,7 +156,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
           <select class="t" id="stK" style="max-width:240px"><option value="">All classes</option></select>
           <select class="t" id="stCr" style="max-width:170px" title="Choose a class and a criterion to see the class's feedback"><option value="">Choose criterion</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
           <button class="btn ghost sm" id="stPdf" title="One PDF with every listed student's feedback">📄 Class feedback (PDF)</button>
-          <button class="btn sm" id="stWhere" style="background:#1F6FEB;color:#fff;border-color:#1F6FEB" title="Design and IT: see where every student in a class is working (criterion and strand)">📍 Class progress</button>
+          <button class="btn sm" id="stWhere" style="background:#1F6FEB;color:#fff;border-color:#1F6FEB" title="Computer Science, Design and IT: see where every student in a class is working (Python lessons and certificates; criterion and strand)">📍 Class progress</button>
           <button class="btn ghost sm" id="stLogins" title="Each student's username and password or PIN, class by class">🔐 Class logins</button>
           <button class="btn ghost sm" id="stAdd" data-super>＋ Set up a student by email</button></div>
         <div id="clsFb"></div>
@@ -1222,9 +1222,57 @@ function whRow(s){
   return { s, crit, at };
 }
 function whGroups(){   // one button per grade and course: G6, G7, G8, G10 DES, G10 IT …
-  const g = {}; students().filter(s => s.course === "design" || s.course === "it").forEach(s => { const k = s.course + "|" + (s.grade || "?"); (g[k] = g[k] || []).push(s); });
-  return Object.entries(g).map(([k, list]) => { const [c, gr] = k.split("|"); return { k, c, gr, list, label: "G" + gr + (c === "it" ? " IT" : +gr >= 9 ? " DES" : "") }; })
-    .sort((a, b) => (+a.gr || 99) - (+b.gr || 99) || a.c.localeCompare(b.c));
+  const g = {}; students().filter(s => s.course === "design" || s.course === "it" || s.course === "cs").forEach(s => { const k = s.course + "|" + (s.grade || "?"); (g[k] = g[k] || []).push(s); });
+  return Object.entries(g).map(([k, list]) => { const [c, gr] = k.split("|"); return { k, c, gr, list, label: "G" + gr + (c === "it" ? " IT" : c === "cs" ? " CS" : +gr >= 9 ? " DES" : "") }; })
+    .sort((a, b) => (a.c === "cs") - (b.c === "cs") || (+a.gr || 99) - (+b.gr || 99) || a.c.localeCompare(b.c));
+}
+/* ---- Computer Science in 📍 Class progress: every Python level a student's grade has, lesson by lesson,
+   and a filled tick once the level's certificate is gained (every lesson finished: submitted, or all 3 exercises solved,
+   the same rule as the student's certificate button). ---- */
+const CS_LV = g => /^(11|12)$/.test(String(g || "")) ? ["dp_beginner","dp_intermediate","dp_advanced"] : ["beginner","intermediate","advanced"];
+const CS_N = 10;
+function csRow(s){
+  const snap = s.py, paths = (snap && snap.paths) || {}, chain = CS_LV(s.grade);
+  const on = (snap && snap.acct && snap.acct.path) || s.level || chain[0];
+  const lv = {};
+  chain.forEach(k => { const P = paths[k], L = (P && P.lessons) || {}, st = [], ti = [];
+    for (let n = 1; n <= CS_N; n++){ const x = L[n];
+      const fin = !!x && ((x.subs || 0) > 0 || ((x.core || []).length > 0 && x.core.every(c => c.ok)));
+      const any = !!x && (fin || (x.core || []).some(c => c.ok || c.c) || (x.prac || []).length > 0 || Object.keys(x.days || {}).length > 0);
+      st.push(fin ? "done" : any ? "started" : ""); ti.push((x && x.title) || ""); }
+    const done = st.filter(v => v === "done").length;
+    lv[k] = { st, ti, done, cert: done >= CS_N, ex: P ? (P.coreDone || 0) + "/" + (P.coreTotal || 30) : "0/30" }; });
+  // where they are: their screen if they're online in a lesson, otherwise the first unfinished lesson of the level they're on
+  const L = s.live || LIVE[s.key], fresh = L && L.w && Date.now() - (L.at || 0) <= 12 * 60000, m = fresh ? /Lesson (\d+)/.exec(L.w) : null;
+  const lk = lv[on] ? on : chain[0], nm = PATHS[lk] || lk;
+  let at;
+  if (m && +m[1] >= 1 && +m[1] <= CS_N) at = { k:lk, i:+m[1] - 1, live:true, now:liveState(s).k === "on", txt:nm + " · Lesson " + m[1] };
+  else if (!snap) at = { k:"", i:-1, txt:"No saved work yet" };
+  else { const r = lv[lk], i = r.st.findIndex(v => v !== "done");
+    at = i < 0 ? { k:lk, i:-1, txt:nm + ": all lessons finished" } : r.st.every(v => !v) && lk === chain[0] && !Object.keys(paths).length ? { k:"", i:-1, txt:"Not started" } : { k:lk, i, txt:nm + " · Lesson " + (i + 1) }; }
+  return { s, chain, lv, at, certs: chain.filter(k => lv[k].cert) };
+}
+function csTable(grp, rows){
+  const chain = rows.length ? rows[0].chain : CS_LV(grp.gr), ord = r => r.at.k ? chain.indexOf(r.at.k) * 100 + (r.at.i < 0 ? 99 : r.at.i) : -1;
+  rows.sort((a, b) => ord(a) - ord(b) || a.s.name.localeCompare(b.s.name));
+  const by = {}; rows.forEach(r => { (by[r.at.txt] = by[r.at.txt] || { n:0, names:[], now:0, o:ord(r) }).n++; by[r.at.txt].names.push(r.s.name); if (r.at.now) by[r.at.txt].now++; });
+  const certBox = chain.map(k => { const who = rows.filter(r => r.lv[k].cert).map(r => r.s.name);
+    return `<div style="border:1px solid ${who.length ? "#1E8A55" : "#DCE2EE"};background:${who.length ? "#EAF7EF" : "#fff"};border-radius:12px;padding:8px 12px;min-width:150px" title="${esc(who.join(", ") || "Nobody yet")}"><div style="font-weight:800">🏅 ${esc(PATHS[k])} certificate</div><div class="small"><b style="font-size:1.25rem">${who.length}</b> of ${rows.length} gained</div></div>`; }).join("");
+  const sum = Object.entries(by).sort((a, b) => a[1].o - b[1].o).map(([k, v]) =>
+    `<div style="border:1px solid #DCE2EE;border-radius:12px;padding:8px 12px;min-width:150px" title="${esc(v.names.join(", "))}"><div style="font-weight:800">${esc(k)}</div><div class="small"><b style="font-size:1.25rem">${v.n}</b> student${v.n === 1 ? "" : "s"}${v.now ? ` · 🟢 ${v.now} now` : ""}</div></div>`).join("");
+  const cell = (r, k, i) => { const v = r.lv[k].st[i], here = r.at.k === k && r.at.i === i, t = r.lv[k].ti[i];
+    const bgc = v === "done" ? "#D6F0E0" : v === "started" ? "#FFF1CC" : "transparent", fg = v === "done" ? "#16623A" : v === "started" ? "#6B4A00" : "#9AA3B5";
+    return `<td style="text-align:center;padding:4px 1px;min-width:20px;background:${bgc};color:${fg};${here ? "outline:3px solid #1F6FEB;outline-offset:-3px;font-weight:800;" : ""}" title="${esc(PATHS[k])} · Lesson ${i + 1}${t ? ": " + esc(t) : ""}: ${v === "done" ? "finished" : v === "started" ? "started" : "not started"}${here ? " (working here)" : ""}">${here ? "📍" : v === "done" ? "✓" : v === "started" ? "●" : "·"}</td>`; };
+  const certCell = (r, k) => { const c = r.lv[k];
+    return `<td style="text-align:center;padding:4px 6px;border-left:2px solid #DCE2EE;${c.cert ? "background:#1E8A55;color:#fff;" : "color:#9AA3B5;"}" title="${esc(PATHS[k])} certificate: ${c.cert ? "gained (every lesson finished)" : c.done + " of " + CS_N + " lessons finished"}">${c.cert ? "<b style=\"font-size:1.1rem\">✔</b>" : `<span style="display:inline-block;width:15px;height:15px;border:2px solid #C3CAD8;border-radius:4px;vertical-align:middle"></span>`}</td>`; };
+  return `<div class="row" style="gap:8px;flex-wrap:wrap">${certBox}</div><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sum}</div>
+    <div class="scroll" style="margin-top:12px"><table class="tbl" style="font-size:13px"><tr><th rowspan="2">Student</th><th rowspan="2">Working at</th>${chain.map(k => `<th colspan="${CS_N + 1}" style="text-align:center;border-left:2px solid #DCE2EE">${esc(PATHS[k])}</th>`).join("")}<th rowspan="2"></th></tr>
+      <tr>${chain.map(k => Array.from({ length:CS_N }, (_, i) => `<th style="text-align:center;padding:4px 2px">${i + 1}</th>`).join("") + `<th style="text-align:center;padding:4px 4px;border-left:2px solid #DCE2EE" title="Certificate gained">🏅</th>`).join("")}</tr>
+      ${rows.map((r, n) => `<tr><td><b>${esc(r.s.name)}</b>${r.certs.length ? ` <span class="pill ok" title="Certificates gained">🏅 ${r.certs.length}</span>` : ""}${r.s.cls ? `<div class="em">${esc(r.s.cls)}</div>` : ""}${isSuper() && r.s.teacher ? `<div class="em">${esc(r.s.teacher)}</div>` : ""}</td>
+        <td>${r.at.live ? (r.at.now ? `<span class="pill ok">🟢 now</span> ` : `<span class="pill" style="background:#FFF4D6;color:#5A3D00">🟡 online</span> `) : ""}<b>${esc(r.at.txt)}</b>${!r.at.live ? `<div class="em">${esc(liveState(r.s).k === "off" ? "Last active " + (r.s.active ? fmtDT(r.s.active) : "—") : "")}</div>` : ""}</td>
+        ${chain.map(k => Array.from({ length:CS_N }, (_, i) => cell(r, k, i)).join("") + certCell(r, k)).join("")}
+        <td><div class="acts"><button class="btn sm ghost" data-wl="${n}" title="See this student's screen">👁 Live</button><button class="btn sm ghost" data-wp="${n}" title="Progress and feedback">📊</button></div></td></tr>`).join("") || `<tr><td colspan="40" class="muted">No students in this class.</td></tr>`}</table></div>
+    <p class="small muted" style="margin:8px 0 0">✓ lesson finished (submitted, or all 3 exercises solved) · ● started · 📍 where they are working · <b style="color:#1E8A55">✔</b> green = certificate gained for that level (every lesson finished) · empty box = not yet. Hover a box to see the names.</p>`;
 }
 let WH_IV = null;
 function openClassWhere(pick){
@@ -1232,7 +1280,7 @@ function openClassWhere(pick){
   const bg = document.createElement("div"); bg.className = "modal-bg whPop"; bg.style.zIndex = 70;
   bg.innerHTML = `<div class="modal" role="dialog" aria-label="Class progress" style="max-width:1180px;width:calc(100% - 24px)">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap"><div><h2 style="margin:0">📍 Class progress: where everyone is working</h2>
-      <div class="small muted" style="margin-top:2px">${isSuper() ? "All Design and IT classes." : "Your Design and IT students."} Choose a grade. 🟢 = working on it right now, from their screen; otherwise it is their latest saved work.</div></div>
+      <div class="small muted" style="margin-top:2px">${isSuper() ? "All Computer Science, Design and IT classes." : "Your Computer Science, Design and IT students."} Choose a grade (CS tabs show Python lessons and certificates). 🟢 = working on it right now, from their screen; otherwise it is their latest saved work.</div></div>
       <div class="row" style="gap:6px"><button class="btn ghost sm" id="whRf">↻ Refresh</button><button class="btn ghost sm" id="whX">Close</button></div></div>
     <div class="tabs" id="whTabs" style="margin-top:10px;flex-wrap:wrap"></div>
     <div class="row" id="whFil" style="margin-top:8px;gap:8px"></div>
@@ -1243,7 +1291,7 @@ function openClassWhere(pick){
   let cur = pick || load("sdc_whpick", ""), cls = "";
   const paint = () => {
     const G = whGroups();
-    if (!G.length){ bg.querySelector("#whTabs").innerHTML = ""; bg.querySelector("#whFil").innerHTML = ""; bg.querySelector("#whOut").innerHTML = `<p class="muted">${isSuper() ? "No Design or IT students yet." : "No Design or IT students have chosen you as their teacher yet."}</p>`; return; }
+    if (!G.length){ bg.querySelector("#whTabs").innerHTML = ""; bg.querySelector("#whFil").innerHTML = ""; bg.querySelector("#whOut").innerHTML = `<p class="muted">${isSuper() ? "No students yet." : "No students have chosen you as their teacher yet."}</p>`; return; }
     if (!G.some(g => g.k === cur)) cur = G[0].k;
     bg.querySelector("#whTabs").innerHTML = G.map(g => `<button role="tab" data-wg="${esc(g.k)}" aria-selected="${g.k === cur}">${esc(g.label)} <span class="n">${g.list.length}</span></button>`).join("");
     bg.querySelectorAll("[data-wg]").forEach(b => b.onclick = () => { cur = b.dataset.wg; cls = ""; store("sdc_whpick", cur); paint(); });
@@ -1251,6 +1299,14 @@ function openClassWhere(pick){
     if (cls && !ks[cls]) cls = "";
     bg.querySelector("#whFil").innerHTML = Object.keys(ks).length > 1 ? `<label class="small">Class <select class="t" id="whCls" style="max-width:300px"><option value="">All ${esc(grp.label)} classes</option>${Object.entries(ks).map(([k, s]) => `<option value="${esc(k)}" ${k === cls ? "selected" : ""}>${esc((s.cls ? s.cls + " · " : "") + (s.teacher || "no teacher"))}</option>`).join("")}</select></label>` : "";
     const sel = bg.querySelector("#whCls"); if (sel) sel.onchange = () => { cls = sel.value; paint(); };
+    if (grp.c === "cs"){
+      const rows = grp.list.filter(s => !cls || [s.teacher || "", s.cls || ""].join("|") === cls).map(csRow);
+      bg.querySelector("#whOut").innerHTML = csTable(grp, rows);
+      bg.querySelectorAll("[data-wl]").forEach(b => b.onclick = () => openLive(rows[+b.dataset.wl].s));
+      bg.querySelectorAll("[data-wp]").forEach(b => b.onclick = () => openProgress(rows[+b.dataset.wp].s));
+      bg.querySelector("#whAt").textContent = "Updated " + new Date().toLocaleTimeString("en-GB") + " · refreshes by itself every 30 seconds";
+      return;
+    }
     const rows = grp.list.filter(s => !cls || [s.teacher || "", s.cls || ""].join("|") === cls).map(whRow)
       .sort((a, b) => (WH_CR.indexOf(a.at.c) - WH_CR.indexOf(b.at.c)) || (a.at.i - b.at.i) || a.s.name.localeCompare(b.s.name));
     // summary: how many students are at each place
