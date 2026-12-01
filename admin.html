@@ -809,14 +809,33 @@ function privateRow(d){
 }
 let ROWS = [], PYACCTS = {}, PYSNAP = {}, DS = {}, PINS = {};   // PINS: the latest known PIN of each CS student (sign-up or reset)
 const notePin = (k, pin, when) => { if (/^\d{4}$/.test(String(pin || "")) && (!PINS[k] || PINS[k].when <= when)) PINS[k] = { pin:String(pin), when }; };
-function parseCSV(t){
-  const R = []; let row = [], cur = "", q = false;
-  for (let i = 0; i < t.length; i++){ const c = t[i];
-    if (q){ if (c === '"'){ if (t[i + 1] === '"'){ cur += '"'; i++; } else q = false; } else cur += c; }
-    else if (c === '"') q = true; else if (c === ","){ row.push(cur); cur = ""; } else if (c === "\n" || c === "\r"){ if (c === "\r" && t[i + 1] === "\n") i++; row.push(cur); R.push(row); row = []; cur = ""; } else cur += c; }
-  if (cur || row.length){ row.push(cur); R.push(row); }
-  return R;
+/* 1 Dec 2026: on an iPhone the dashboard was closed by Safari (too much memory) a few seconds after signing in, which
+   looked like being signed out. The two log sheets were each held in memory four or five times over. Now each row is
+   read and used one at a time (eachCSV), duplicates are spotted by a short fingerprint instead of a full copy, and old
+   chunks of saved Design work are dropped as soon as a newer complete save is found. */
+function eachCSV(t, fn){
+  let i = 0, row = [], n = 0; const L = t.length;
+  while (i < L){
+    let v;
+    if (t.charCodeAt(i) === 34){   // "quoted"
+      let j = i + 1, parts = null;
+      for (;;){ const k = t.indexOf('"', j); if (k < 0){ v = (parts ? parts.join("") : "") + t.slice(j); i = L; break; }
+        if (t.charCodeAt(k + 1) === 34){ (parts = parts || []).push(t.slice(j, k + 1)); j = k + 2; continue; }
+        v = (parts ? parts.join("") : "") + t.slice(j, k); i = k + 1; break; }
+    } else { let k = i; while (k < L){ const c = t.charCodeAt(k); if (c === 44 || c === 10 || c === 13) break; k++; } v = t.slice(i, k); i = k; }
+    row.push(v);
+    const c = t.charCodeAt(i);
+    if (c === 44){ i++; if (i >= L){ row.push(""); } continue; }
+    if (c === 13 && t.charCodeAt(i + 1) === 10) i += 2; else if (i < L) i++;
+    fn(row, n++); row = [];
+  }
+  if (row.length) fn(row, n++);
 }
+function parseCSV(t){ const R = []; eachCSV(t, r => R.push(r)); return R; }
+const fp = s => { s = String(s || ""); let h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;   // short fingerprint of a long text
+  for (let i = 0; i < s.length; i++){ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return s.length + ":" + (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36); };
 async function refresh(){
   const id = sheetId(pyLink()); paintSetup();
   if (!id){ renderAll(); return; }
@@ -825,11 +844,12 @@ async function refresh(){
   let text = null;
   for (const u of urls){ try { const r = await fetch(u, { cache:"no-store" }); if (!r.ok) continue; const t = await r.text(); if (/<html/i.test(t.slice(0, 300))) continue; text = t; break; } catch(e){} }
   if (text == null){ $("loadState").textContent = ""; $("hpWarn").innerHTML = `<div class="notice bad">Couldn't read the log sheet. In the sheet, set <b>Share → Anyone with the link: Viewer</b>.</div>`; renderAll(); return; }
-  const R = parseCSV(text), head = (R[0] || []).map(x => x.trim().toLowerCase()), di = head.findIndex(x => x === "data" || x.indexOf("data") === 0);
   ROWS = []; PYACCTS = {}; PYSNAP = {}; PINS = {};
   const seen = new Set();   // each save is sent twice (two delivery routes): keep one copy
-  R.slice(1).forEach(r => {
-    if (seen.has(r[di])) return; seen.add(r[di]);
+  let di = -1;
+  eachCSV(text, (r, ri) => {
+    if (!ri){ const head = r.map(x => x.trim().toLowerCase()); di = head.findIndex(x => x === "data" || x.indexOf("data") === 0); return; }
+    { const f = fp(r[di]); if (seen.has(f)) return; seen.add(f); }
     let d = null; try { d = JSON.parse(r[di] || ""); } catch(e){ return; }
     if (!d || !d.acct) return;
     if (!isSuper() && privateRow(d)) return;   // Study Plus, Study Plus UK and private courses: super admin only
@@ -839,6 +859,7 @@ async function refresh(){
     if (!PYACCTS[k] || PYACCTS[k].when <= when) PYACCTS[k] = { when, name:a.name, email:a.email || "", grade:String(a.grade || ""), teacher:a.teacher || "", course:"cs", level:a.path || "" };
     if (d.paths && (!PYSNAP[k] || PYSNAP[k].when <= when)) PYSNAP[k] = { when, snap:d };
   });
+  text = null;
   ROWS.sort((a, b) => a.when - b.when);
   await loadDesign();
   $("loadState").textContent = "Updated " + fmtT(Date.now());
@@ -854,24 +875,33 @@ async function fetchCsv(id){
 }
 async function loadDesign(){
   DS = {}; const id = sheetId(dsLink()); if (!id) return;
-  const text = await fetchCsv(id); if (text == null) return;
-  const R = parseCSV(text), head = (R[0] || []).map(x => x.trim().toLowerCase());
+  let text = await fetchCsv(id); if (text == null) return;
+  let head = [], ci = null;
   const col = (n, fb) => { const i = head.findIndex(x => x === n || x.indexOf(n) === 0); return i >= 0 ? i : fb; };
-  const ci = { email:col("email", 1), name:col("name", 2), grade:col("grade", 3), teacher:col("teacher", 4), crit:col("criterion", 5), event:col("event", 6), role:col("role", 7), det:col("details", 8) };
-  const parts = {};
+  const parts = {}, best = {};   // best: the newest complete save of each student's criterion; older chunks are let go
   const seenDs = new Set();
-  R.slice(1).forEach(r => {
-    { const sig = r.slice(1).join("\u0001"); if (seenDs.has(sig)) return; seenDs.add(sig); }   // the same save delivered twice
+  eachCSV(text, (r, ri) => {
+    if (!ri){ head = r.map(x => x.trim().toLowerCase());
+      ci = { email:col("email", 1), name:col("name", 2), grade:col("grade", 3), teacher:col("teacher", 4), crit:col("criterion", 5), event:col("event", 6), role:col("role", 7), det:col("details", 8) }; return; }
+    { const sig = fp(r.slice(1).join("\u0001")); if (seenDs.has(sig)) return; seenDs.add(sig); }   // the same save delivered twice
     const email = String(r[ci.email] || "").trim().toLowerCase(); if (!email || email === "-" || !(/@/.test(email) || SDC.isUsername(email)) || /^staff$/i.test(r[ci.grade] || "") || /teacher/i.test(r[ci.role] || "")) return;   // Grade 10 sign in with a username (no @)
     const st = DS[email] = DS[email] || { email, name:"", grade:"", teacher:"", events:[], work:{}, last:0 };
     st.name = r[ci.name] || st.name; st.grade = r[ci.grade] || st.grade; st.teacher = r[ci.teacher] || st.teacher;
     let det = String(r[ci.det] || ""); const tm = det.match(/\s\|\s(\d{4}-\d\d-\d\dT[\d:.]+Z)\s*$/); const when = tm ? Date.parse(tm[1]) : 0; if (tm) det = det.slice(0, tm.index);
     st.last = Math.max(st.last, when);
-    if (det.startsWith("DS1|W|")){ const p = det.split("|"), [, , c, , kn, wid] = p, [k, n] = kn.split("/").map(Number), key = email + "|" + c + "|" + wid;
-      const e = parts[key] = parts[key] || { email, c, wid, n, got:{}, when }; e.got[k] = p.slice(6).join("|"); e.when = Math.max(e.when, when); return; }
+    if (det.startsWith("DS1|W|")){ const p = det.split("|"), [, , c, , kn, wid] = p, [k, n] = kn.split("/").map(Number), key = email + "|" + c + "|" + wid, sc = email + "|" + c;
+      const b = best[sc]; if (b && parseInt(wid, 36) < parseInt(b.wid, 36)) return;   // older than a save we already have in full
+      const e = parts[key] = parts[key] || { email, c, wid, n, got:{}, when }; e.got[k] = p.slice(6).join("|"); e.when = Math.max(e.when, when);
+      if (Object.keys(e.got).length === e.n && (!b || parseInt(wid, 36) >= parseInt(b.wid, 36))){   // complete and newest: older ones are no longer needed
+        if (b && b.key !== key) delete parts[b.key];
+        best[sc] = { wid, key };
+        Object.keys(parts).forEach(x => { const q = parts[x]; if (q.email === email && q.c === c && parseInt(q.wid, 36) < parseInt(wid, 36)) delete parts[x]; });
+      }
+      return; }
     if (det.startsWith("DS1|")) return;
     st.events.push({ when, crit:String(r[ci.crit] || "").replace(/^Criterion\s*/i, ""), event:r[ci.event] || "", det:det.slice(0, 300) });
   });
+  text = null;
   Object.values(parts).forEach(e => { if (Object.keys(e.got).length !== e.n) return;
     let w = null; try { w = JSON.parse(Array.from({ length:e.n }, (_, i) => e.got[i + 1]).join("")); } catch(x){ return; }
     const st = DS[e.email], cur = st.work[e.c]; if (!cur || parseInt(e.wid, 36) >= parseInt(cur.wid, 36)) st.work[e.c] = { wid:e.wid, when:e.when, w }; });
