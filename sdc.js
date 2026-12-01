@@ -1583,7 +1583,11 @@ ${all(".sdc-busy::after")}{content:"";width:16px;height:16px;border:3px solid rg
    their teacher for help; the teacher sees a pop-up with the student's name, the task and what they need, and can
    answer "On my way" or "Helped", which the student sees on their screen. */
 const live = (() => {
-  const EVERY = 40000, BEAT = 180000, IDLE_BEAT = 600000, HELP_KEY = "sdc_help";
+  /* 1 Dec 2026: these live notes were almost every row in the sync sheet (about 7,000 a day), which filled a sheet a day.
+     Staff only read each student's newest note ("Working now" = typed in the last 2.5 minutes, "Online" = a note in the
+     last 12), so they now go out at most every 100 seconds while typing (was 40) and every 4 minutes otherwise (was 3),
+     and carry less text. */
+  const EVERY = 100000, BEAT = 240000, IDLE_BEAT = 600000, HELP_KEY = "sdc_help";
   let where = "", field = null, sentAt = 0, sentSig = "", first = false;
   const student = () => { const g = gate(); return g && g.acct && g.acct.name && g.acct.name !== "(admin)" && /python-pathways|myp-design-curriculum-pathways/.test(location.pathname) && !/admin\.html/.test(location.pathname) ? g : null; };
   const textOk = el => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el.tagName === "INPUT" && /^(text|search|url|number|email|)$/i.test(el.getAttribute("type") || ""))) && !(el.closest && el.closest(".sdcHelpBox"));
@@ -1615,9 +1619,9 @@ const live = (() => {
   function snapshot(g){
     const a = g.acct, w = work() || { ms:0, chars:0 }, f = field && field.isConnected && shown(field) ? field : null, cut = (s, n) => s.length > n ? "…" + s.slice(-n) : s;
     const more = [...document.querySelectorAll("textarea, input[type=text], input:not([type]), [contenteditable=true]")]
-      .filter(el => el !== f && textOk(el) && shown(el) && valOf(el).trim()).slice(0, 12).map(el => ({ l: labelOf(el), v: cut(valOf(el).trim(), 500), code: isCode(el) || undefined }));
+      .filter(el => el !== f && textOk(el) && shown(el) && valOf(el).trim()).slice(0, 8).map(el => ({ l: labelOf(el), v: cut(valOf(el).trim(), 300), code: isCode(el) || undefined }));
     return { k: keyOf(a.email, a.name), n: a.name, e: a.email || "", c: g.course || a.course || "", g: a.grade || "", t: a.teacher || "", cls: a.cls || "", at: Date.now(), act: lastAct,
-      w: whereNow(), fl: f ? labelOf(f) : "", fv: f ? cut(valOf(f), 4000) : "", code: f ? isCode(f) || undefined : undefined, more, mins: Math.floor((w.ms || 0) / 60000), ch: w.chars || 0 };
+      w: whereNow(), fl: f ? labelOf(f) : "", fv: f ? cut(valOf(f), 2000) : "", code: f ? isCode(f) || undefined : undefined, more, mins: Math.floor((w.ms || 0) / 60000), ch: w.chars || 0 };
   }
   const canSend = () => !offline() && window.PPSync && PPSync.sealForStaff;
   async function post(kind, p){
