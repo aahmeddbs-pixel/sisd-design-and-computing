@@ -480,6 +480,11 @@ $("pwGo").onclick = async () => {
   }
 };
 $("pw").addEventListener("keydown", e => { if (e.key === "Enter") $("pwGo").click(); });
+/* 1 Dec 2026: the page was reloaded while a super admin sign-in was waiting for Approve: finish it without a new email */
+try { if (SDC.adminPending && SDC.adminPending()){
+  document.querySelectorAll("#lgTabs button").forEach(b => { if (b.dataset.l === "super") b.click(); });
+  note("pwMsg", "ok", "<b>Your super admin sign-in is still waiting.</b> Type your password and press <b>Unlock</b> to finish it. No new email is sent: the Approve you press in the email you already have is enough.");
+} } catch(e){}
 
 const SCHOOL = /^[^\s@]+@sisd\.ae$/i;
 $("tGo").onclick = async () => {

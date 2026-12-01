@@ -57,7 +57,7 @@
         if (!d || !d.ok){ show(d && d.reason === "wait" ? '<h2>Too many tries.</h2><p>Wait a few minutes, then try again.</p>' : GONE); return; }
         if (d.k === "totp" && d.yes){ totpSetup(d); return; }
         if (!d.yes){ show(d.k === "req" ? '<h2>Denied.</h2><p>Nobody was let in. If this wasn’t you, change the super admin password when you next sign in.</p>' : '<h2>Denied.</h2><p>Nothing was changed.</p>'); return; }
-        if (d.k === "req") show('<h2>✅ Approved.</h2><p>Go back to the dashboard: it opens in a few seconds. This approval works once, for the next ' + (d.minutes || 10) + ' minutes.</p>');
+        if (d.k === "req") show('<h2>✅ Approved.</h2><p>Go back to the dashboard: it opens in a few seconds. This approval works once, for the next ' + (d.minutes || 10) + ' minutes.</p><p class="muted">If the dashboard has gone back to the password box, type your password and press <b>Unlock</b> again in that same tab. No new email is needed.</p>');
         else if (d.change) show('<h2>✅ New password approved.</h2><p>From now on, sign in to the super admin dashboard with your <b>new password</b>.</p>');
         else show('<h2>✅ Email approval is on.</h2><p>From now on, sign in to the super admin dashboard with your <b>new password</b>. Each time, you’ll get an email here to approve.</p>');
       }).catch(function(){ show(FAIL); });

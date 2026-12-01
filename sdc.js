@@ -618,12 +618,29 @@ function adminPwProblem(pw){
 }
 /* sign in with approval: asks for the email, waits for the Approve press (up to 10 minutes), then opens the keys.
    onWait(text) shows progress; stop() returning true gives up. Resolves with { sig, enc, ak } or throws. */
+/* 1 Dec 2026: the sign-in being waited for is remembered in this tab (sessionStorage), so if the browser reloads the
+   dashboard while Mr Ahmed is in his email pressing Approve, it carries on with the same request after the password is
+   typed again, instead of starting over. The request id alone opens nothing: the password is still needed. */
+const ADM_PEND = "sdc_adm_pending";
+function adminPending(){ try { const p = JSON.parse(sessionStorage.getItem(ADM_PEND) || "null"); if (p && p.i && Date.now() - p.at < 10 * 60000) return p; sessionStorage.removeItem(ADM_PEND); } catch(e){} return null; }
+function adminPendClear(){ try { sessionStorage.removeItem(ADM_PEND); } catch(e){} }
 async function adminUnlock(pw, onWait, stop){
-  const id = b64x(crypto.getRandomValues(new Uint8Array(18))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  let r; try { r = await jsonp({ a:"admreq", i:id, d:adminDevice() }, 20000); } catch(e){ throw new Error("reach"); }
-  if (!r || !r.ok) throw new Error(r && r.reason === "wait" ? "busy" : r && r.reason === "off" ? "off" : "reach");
-  if (onWait) onWait(`An approval email has been sent to <b>${esc(ADMIN_APPROVER)}</b>. Open it (on your phone is fine) and press <b>Approve</b>. Waiting for you…`);
-  const end = Date.now() + 10 * 60000;
+  try { const r = await adminUnlock0(pw, onWait, stop); adminPendClear(); return r; }
+  catch(e){ if (e && e.message !== "reach") adminPendClear(); throw e; }
+}
+async function adminUnlock0(pw, onWait, stop){
+  const pend = adminPending();
+  let id, start;
+  if (pend){ id = pend.i; start = pend.at;
+    if (onWait) onWait(`Carrying on with the sign-in you started at ${new Date(start).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" })}. If you haven't yet, open the email sent to <b>${esc(ADMIN_APPROVER)}</b> and press <b>Approve</b>. Waiting for you…`); }
+  else {
+    id = b64x(crypto.getRandomValues(new Uint8Array(18))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); start = Date.now();
+    let r; try { r = await jsonp({ a:"admreq", i:id, d:adminDevice() }, 20000); } catch(e){ throw new Error("reach"); }
+    if (!r || !r.ok) throw new Error(r && r.reason === "wait" ? "busy" : r && r.reason === "off" ? "off" : "reach");
+    try { sessionStorage.setItem(ADM_PEND, JSON.stringify({ i:id, at:start })); } catch(e){}
+    if (onWait) onWait(`An approval email has been sent to <b>${esc(ADMIN_APPROVER)}</b>. Open it (on your phone is fine) and press <b>Approve</b>. Waiting for you…`);
+  }
+  const end = start + 10 * 60000;
   while (Date.now() < end){
     await new Promise(res => setTimeout(res, 4000));
     if (stop && stop()) throw new Error("stopped");
@@ -1777,7 +1794,7 @@ const watch = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(check, 2000); });
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
-return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
+return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
   log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
