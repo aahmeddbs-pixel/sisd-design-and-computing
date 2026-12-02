@@ -12,8 +12,8 @@
 
 const TEACHER = "aahmed.dbs@gmail.com";          // emailed whenever a new sheet is made, or if something needs him
 const ROTATE_ROWS = 35000;                       // Sync 2 stopped at 50,828 rows: move on well before that
-const ROTATE_BYTES = 80 * 1000 * 1000;           // ... or when the sheet holds about 80 MB of text (Sync 2 held about 190 MB)
-const PROBE_WAIT_S = 60;                         // how long a test row may take to show up in the sheet
+const ROTATE_BYTES = 140 * 1000 * 1000;          // ... or at about 140 MB of text (2 Dec 2026, was 80 MB; Sync 2 still took rows at about 190 MB)
+const PROBE_WAIT_S = 90;                         // how long a test row may take to show up in the sheet (a second test runs before any failure counts)
 const DIR_TAB = "Directory";
 const HEAD = ["Started", "Name", "Form action", "Entry", "Sheet id", "Tab gid", "Status", "Note"];
 const SEED = [   // oldest first
@@ -55,14 +55,17 @@ function current_(){
 }
 function tabOf_(ss, gid){ return ss.getSheets().find(s => String(s.getSheetId()) === String(gid)) || null; }
 
-/* ---------- every 30 minutes ---------- */
+/* ---------- every 30 minutes ----------
+   2 Dec 2026: a sheet now holds about 140 MB before the next one is made (was 80 MB), and a test row that is slow to
+   arrive is sent a second time before it counts as a failure (Sync 8 and Sync 10 were started for slow test rows alone).
+   A real stop is still caught: two checks in a row where both tests fail. */
 function check(){
   const lock = LockService.getScriptLock(); if (!lock.tryLock(10000)) return;
   try {
     const cur = current_(); if (!cur) return mail_("SDC sync: no current sheet", "The sync Directory has no sheet marked current. Nothing was changed.");
     const ss = SpreadsheetApp.openById(cur.id), tab = tabOf_(ss, cur.gid) || ss.getSheets()[0];
     const rows = tab.getLastRow(), bytes = estBytes_(tab, rows);
-    const ok = probe_(cur, tab), fails = ok ? 0 : (+props().getProperty("FAILS") || 0) + 1;
+    const ok = probe_(cur, tab) || probe_(cur, tab), fails = ok ? 0 : (+props().getProperty("FAILS") || 0) + 1;
     props().setProperty("FAILS", String(fails));
     props().setProperty("LAST", JSON.stringify({ at: new Date().toISOString(), sheet: cur.name, rows, mb: Math.round(bytes / 1e6), probe: ok }));
     let why = "";

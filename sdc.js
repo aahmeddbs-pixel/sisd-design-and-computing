@@ -1636,9 +1636,9 @@ const live = (() => {
   function snapshot(g){
     const a = g.acct, w = work() || { ms:0, chars:0 }, f = field && field.isConnected && shown(field) ? field : null, cut = (s, n) => s.length > n ? "…" + s.slice(-n) : s;
     const more = [...document.querySelectorAll("textarea, input[type=text], input:not([type]), [contenteditable=true]")]
-      .filter(el => el !== f && textOk(el) && shown(el) && valOf(el).trim()).slice(0, 8).map(el => ({ l: labelOf(el), v: cut(valOf(el).trim(), 300), code: isCode(el) || undefined }));
+      .filter(el => el !== f && textOk(el) && shown(el) && valOf(el).trim()).slice(0, 5).map(el => ({ l: labelOf(el), v: cut(valOf(el).trim(), 200), code: isCode(el) || undefined }));   // 2 Dec 2026: 5 boxes x 200 characters (was 8 x 300), to keep sync sheets small
     return { k: keyOf(a.email, a.name), n: a.name, e: a.email || "", c: g.course || a.course || "", g: a.grade || "", t: a.teacher || "", cls: a.cls || "", at: Date.now(), act: lastAct,
-      w: whereNow(), fl: f ? labelOf(f) : "", fv: f ? cut(valOf(f), 2000) : "", code: f ? isCode(f) || undefined : undefined, more, mins: Math.floor((w.ms || 0) / 60000), ch: w.chars || 0 };
+      w: whereNow(), fl: f ? labelOf(f) : "", fv: f ? cut(valOf(f), 1200) : "", code: f ? isCode(f) || undefined : undefined, more, mins: Math.floor((w.ms || 0) / 60000), ch: w.chars || 0 };
   }
   const canSend = () => !offline() && window.PPSync && PPSync.sealForStaff;
   async function post(kind, p){
