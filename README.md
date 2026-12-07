@@ -22,11 +22,17 @@ One sign-in page for SISD's Computer Science (Python Pathways), Design and IT co
 ## Private sections
 - Some private, locked sections exist for named users only. They are visible to the super admin only; details are not kept in this public file.
 
-## Grade 7 Game Development unit (MakeCode Arcade)
-- A 9-week Computer Science unit (+ optional showcase week) in `/python-pathways/game-dev.html`, with its content in `/python-pathways/game-dev-data.js`.
+## Grade 7 Game Development unit (Scratch or MakeCode Arcade, at least 5 levels)
+- A 9-week Computer Science unit (+ optional showcase week) in `/python-pathways/game-dev.html`, with its content in `/python-pathways/game-dev-data.js` and the Scratch lessons in `/python-pathways/scratch-academy.js` (block pictures drawn by `scratchblocks.min.js`, MIT licence).
 - Off by default. Super admin → 🔀 Switches → **Computer Science units**: switch on **Unit** (Grade 7 CS students then see a card above their Python lessons) and open each of the four stages when the class is ready. Stored in the signed switches state as `unlocks.cs7gd = { on, s1, s2, s3, s4 }`.
-- Stages: 1 Game Idea (research, proposal, pixel sprite, success criteria), 2 Level Design (a map and full write-up for every level, game flow, code plan, test plan), 3 Build & Test (share link, milestones, diary, test log), 4 Playtest & Evaluate. Submit unlocks only when every checklist item is complete.
-- Work saves on the computer and, locked with the student's Computer Science key, online ("W" rows). Submissions go to the teacher log (`gamedev`) and appear in the dashboard's **🎮 G7 Game Dev** tab with feedback and PDF.
+- Students choose Scratch or MakeCode Arcade in Stage 1. Every game must have **at least 5 levels** (up to 8).
+- Stages: 1 Game Idea (game research, audience survey of 3 people, research summary, proposal, pixel sprite, success criteria), 2 Level Design (a map and full write-up for every level, game flow, code plan of 8+ rules, test plan of 6+ tests), 3 Build & Test (share link, milestones with ★ must-haves, diary, test log of 8+ tests), 4 Playtest & Evaluate.
+- Every section has a **📋 How to do this section, step by step** guide.
+- **🐱 Scratch Academy** tab: 26 lessons, Beginner → Intermediate → Advanced (sequence, variables, selection, operators, count- and condition-controlled loops, problem-solving, broadcasts, controls, animation, collisions, lives, timers, sound, gravity, clones, My Blocks, lists, a 5-level engine, enemy AI, power-ups and keys, bosses, game states, debugging, sharing, scrolling). Each has the blocks, a step-by-step task, a challenge and a 3-question check; a lesson is ticked when all 3 are right. The course map shows each week's lessons.
+- **🧰 Toolkit** switches between Scratch recipes (blocks) and MakeCode recipes (JavaScript).
+- **🤔 Why can't I submit?** on every task, every level and next to Submit: lists exactly what is blocking it (too few words, empty rows, random keys, filler, the same words repeated, copied from the example, the same answer pasted into two boxes or two levels, missing map start/goal, wrong share link, unticked ★ milestones). Spelling and grammar never block: they are shown as advice only (spelling checked against `words-en.txt`, loaded only when a 🤔 button is pressed).
+- Share links accepted: Scratch projects, MakeCode, or a OneDrive link to a saved .sb3. Scratch games play inside the page.
+- Work saves on the computer and, locked with the student's Computer Science key, online ("W" rows). Submissions go to the teacher log (`gamedev`, now with platform and completed Scratch lessons) and appear in the dashboard's **🎮 G7 Game Dev** tab with feedback and PDF.
 
 ## Download my work (Word), every course (Nov 2026)
 - **Design and IT:** each unit on the student's home page (and last year's units under History) has **⬇ Download my work (Word)**, also on the "Download and hand in" step. One .docx with every strand of Criteria A to D: the task wording, then the student's own answers, tables, sketches and screenshots. Criteria with nothing answered are left out.
