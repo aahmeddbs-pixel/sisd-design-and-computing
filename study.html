@@ -13,7 +13,7 @@
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
 <script src="pp-rules.js?v=20261129e"></script>
-<script src="study/sealed.js?v=20261125a"></script>
+<script src="study/sealed.js?v=20261214sp"></script>
 <script src="study/papers.js?v=20261128a"></script>
 <style>
 :root{
@@ -209,7 +209,7 @@ const KEY = "sdc_study_" + (SDC.keyOf ? SDC.keyOf(ACCT.email, ACCT.name) : (ACCT
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } })();
 DB.topics = DB.topics || {}; DB.reports = DB.reports || [];
 const SNAP = {};   // last saved copy of each topic, to know which topics changed (each topic carries its own "u" = last changed)
-const isEmpty = o => !o.read && !o.ms && !Object.keys(o.ans || {}).length && !(o.rounds && o.rounds.length);
+const isEmpty = o => !o.read && !o.ms && !Object.keys(o.ans || {}).length && !(o.rounds && o.rounds.length) && !o.lp;
 function topicJSON(o){ const u = o.u; delete o.u; const j = JSON.stringify(o); if (u != null) o.u = u; return j; }
 function snapAll(){ Object.keys(DB.topics).forEach(k => SNAP[k] = topicJSON(DB.topics[k])); }
 function stamp(){ const now = Date.now();
@@ -532,6 +532,7 @@ function renderInner(){
   if (VIEW.v === "review") return renderReview();
   if (VIEW.v === "paper") return renderPaper();
   if (VIEW.v === "paperlist") return renderPaperList();
+  if (VIEW.v === "learn" && window.SPN) return SPN.render(VIEW);
 }
 
 function renderHome(){
@@ -581,14 +582,21 @@ function renderSubject(){
     <div><div class="eyebrow">Exam practice</div><h2 style="margin-top:4px">📝 Past papers</h2>${ppIntroHTML(s)}</div>
     <div class="topics">${SUB.topics.filter(t => ppHas(s, t.id)).map((t, i) => { const ps = ppState(s, t.id), done = ps.papers.filter(P => P.stage === "done"), last = done[done.length - 1], open = ps.papers.find(P => P.stage !== "done"), r = last ? ppResult(s, t.id, last) : null;
       return `<button class="topic" data-pp="${t.id}"><span class="n">📝</span><span><b>${esc(t.title)}</b><br><span class="muted small">${ps.papers.length ? ps.papers.length + " paper" + (ps.papers.length > 1 ? "s" : "") : "20 written questions"}</span></span><span class="meta">${open ? `<span class="pill warn">Paper ${open.n} in progress</span>` : r ? `<span class="pill ${r.pct >= 65 ? "ok" : r.pct >= 50 ? "warn" : "bad"}">Last: grade ${r.g}</span><br>${r.pct}%` : `<span class="pill new">Start</span>`}</span></button>`; }).join("")}</div>
-  </div>` : ""}`;
+  </div>` : ""}${window.SPN ? SPN.hubHTML(s) : ""}`;
   $("bk").onclick = () => go({ v:"home" });
+  if (window.SPN) SPN.wireHub(s);
   $("topicSel").onchange = e => { if (e.target.value) openTopic(s, e.target.value); };
   $("app").querySelectorAll("[data-t]").forEach(b => b.onclick = () => openTopic(s, b.dataset.t));
   $("app").querySelectorAll("[data-pp]").forEach(b => b.onclick = () => openPaper(s, b.dataset.pp));
 }
 function allRated(X){ return X.tasks.every((_, i) => X.o.ans[i] && X.o.ans[i].rate); }
 function openTopic(s, t){
+  const st0 = tstate(s, t), X0 = run(s, t);
+  if (window.SPN && SPN.has(s, t) && !(st0.lp && st0.lp.n) && !st0.done && !Object.keys(X0.o.ans || {}).length) return go({ v:"learn", s, t, step:"learn" });   // new topic: the study path comes first
+  return openTasks(s, t);
+}
+/* straight to the topic's tasks (the quiz) */
+function openTasks(s, t){
   const st = tstate(s, t), X = run(s, t);
   if (X.o.done && allRated(X)) return go({ v:"summary", s, t, r:X.r });   // new tasks added to a finished topic open straight at the first new one
   go({ v:"topic", s, t, r:X.r });
@@ -673,7 +681,8 @@ let pick = null;
 function renderTopic(){
   const s = VIEW.s, t = VIEW.t, SUB = S[s], T = topicOf(s, t), st = tstate(s, t), X = run(s, t, VIEW.r), r = X.r, o = X.o, tasks = X.tasks;
   VIEW.r = r;
-  if (!st.read){ $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button><div class="card"><h2>${esc(T.title)}</h2><p class="muted" style="margin-top:6px">Read the key knowledge first to unlock the tasks.</p><button class="btn" id="kOpen" style="margin-top:12px">Open key knowledge</button></div>`;
+  if (!st.read){ $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button><div class="card"><h2>${esc(T.title)}</h2><p class="muted" style="margin-top:6px">Read the key knowledge first to unlock the tasks.</p><button class="btn" id="kOpen" style="margin-top:12px">Open key knowledge</button>${window.SPN && SPN.has(s, t) ? ` <button class="btn red" id="kSpn" style="margin-top:12px">📚 Open the study path</button>` : ""}</div>`;
+    if ($("kSpn")) $("kSpn").onclick = () => go({ v:"learn", s, t, step:"learn" });
     $("bk").onclick = () => go({ v:"subject", s }); $("kOpen").onclick = () => showKnowledge(s, t, true); return; }
   const retry = VIEW.retry || null, list = retry || tasks.map((_, i) => i);
   let pos = VIEW.pos != null ? VIEW.pos : retry ? 0 : Math.min(o.i || 0, tasks.length - 1);
@@ -685,7 +694,7 @@ function renderTopic(){
   $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
   <div class="card stack" style="border-top:6px solid ${SUB.colour}">
     <div class="qhead"><div><div class="eyebrow">${esc(SUB.name)} · ${esc(T.title)}${r > 1 ? " · Set " + r : ""}${retry ? " · Fix my mistakes" : ""}</div><div class="muted small">Task ${pos + 1} of ${list.length}${r > 1 ? " · " + esc(LVL_NAME(o.lv)) + " level" : ""}</div></div>
-      <div class="row">${ppHas(s, t) ? `<button class="btn sm ghost" id="ppGo">📝 Past paper</button>` : ""}${runsOf(s, t) > 1 ? `<button class="btn sm ghost" id="mySets">📚 My sets</button>` : ""}<button class="btn sm ghost" id="kAgain">📘 Key knowledge</button></div></div>
+      <div class="row">${ppHas(s, t) ? `<button class="btn sm ghost" id="ppGo">📝 Past paper</button>` : ""}${runsOf(s, t) > 1 ? `<button class="btn sm ghost" id="mySets">📚 My sets</button>` : ""}${window.SPN && SPN.has(s, t) ? `<button class="btn sm ghost" id="spnGo">📚 Study notes & flashcards</button>` : ""}<button class="btn sm ghost" id="kAgain">📘 Key knowledge</button></div></div>
     <div class="dots" aria-hidden="true">${dots}</div>
     <div class="q" dir="auto">${lvlTag(task)} ${esc(task.q)}${sayBtns(task.q, s)}${task.k === "mcq" && LANG(s) !== "en" && hasSPX() ? " " + SPX.btn(task.o.join(". "), "mix-" + LANG(s), "🔊 Options") : ""}</div>
     <div id="answerBox">${answerUI(task, SUB.rtl, r)}</div>
@@ -695,6 +704,7 @@ function renderTopic(){
   </div>`;
   $("bk").onclick = () => { save(); go({ v:"subject", s }); };
   $("kAgain").onclick = () => showKnowledge(s, t, false);
+  if ($("spnGo")) $("spnGo").onclick = () => { save(); go({ v:"learn", s, t, step:"learn" }); };
   if ($("mySets")) $("mySets").onclick = () => { save(); go({ v:"sets", s, t }); };
   if ($("ppGo")) $("ppGo").onclick = () => { save(); openPaper(s, t); };
   wireAnswer(task);
@@ -1322,6 +1332,7 @@ function ppReport(s, t, P){
   try { SDC.studyReport(ACCT, data); } catch(e){}
 }
 
+if (window.SPN) SPN.init({ $, S, go, save, tstate, topicOf, run, openTasks, toast, say: (t, rtl) => say(t, rtl), get VIEW(){ return VIEW; } });
 window.__study = { ppBuild, ppQs, ppAuto, ppResult, ppPoolA, ppState, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
 };
 </script>
