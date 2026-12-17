@@ -13,7 +13,7 @@
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
 <script src="pp-rules.js?v=20261129e"></script>
-<script src="uk/sealed.js?v=20261125a"></script>
+<script src="uk/sealed.js?v=20261217calc"></script>
 <script src="uk/baby/videos.js?v=20261121d"></script>
 <script src="uk/baby/sambusa.js?v=20261121e"></script>
 <style>
@@ -721,7 +721,7 @@ function genExamples(s, t){
 function renderLearn(){
   const s = VIEW.s, t = VIEW.t, SUB = S[s], T = topicOf(s, t), st = tstate(s, t), L = T.learn || {};
   const ex = String(L.example || "").split("\n"), more = (L.more || []).concat(genExamples(s, t));
-  const X = run(s, t), started = Object.keys(X.o.ans).length;
+  const X = run(s, t), started = Object.keys(X.o.ans).length, calc = window.SPCALC ? SPCALC.block("uk", s, t) : "";
   $("app").innerHTML = `<button class="back" id="bk">← ${esc(SUB.name)}</button>
   <div class="card stack" style="border-top:6px solid ${SUB.colour}">
     <div class="qhead"><div><div class="eyebrow">${esc(SUB.name)} · Learn</div><h1>${esc(T.title)}</h1><p class="muted small">${esc(T.strand)}</p></div>
@@ -730,10 +730,11 @@ function renderLearn(){
     ${(L.videos || []).length ? `<div class="lsec"><h2>🎬 Watch first</h2><p class="muted small">Short video explanations. Pause and rewind as often as you like.</p>${L.videos.map(v => v.mp4 ? `<figure class="vid"><video controls preload="none" playsinline poster="${esc(v.poster || "")}" src="${esc(v.mp4)}"></video><figcaption>${esc(v.title)}</figcaption></figure>` : v.yt ? `<figure class="vid"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(v.yt)}?rel=0" title="${esc(v.title)}" allowfullscreen loading="lazy"></iframe><figcaption>${esc(v.title)}</figcaption></figure>` : `<a class="vlinkx" href="${esc(v.url)}" target="_blank" rel="noopener">🎥 ${esc(v.title)}</a>`).join("")}</div>` : ""}
     ${(L.sheets || []).length ? `<div class="lsec"><h2>📄 Your teacher's answer key</h2><p class="muted small">Tap a page to open it full size. Cover the answers and test yourself first!</p><div class="sheets">${L.sheets.map(p => `<a href="${esc(p.src)}" target="_blank" rel="noopener" title="${esc(p.title)}"><img src="${esc(p.src)}" alt="${esc(p.title)}" loading="lazy"><span>${esc(p.title.replace("Answer key · ", ""))}</span></a>`).join("")}</div></div>` : ""}
     <div class="lsec"><h2>2. Worked example</h2><div class="wex"><div class="wq" dir="auto">${esc(ex[0] || "")}${sayBtns(L.example || "", s)}</div><p class="small muted" style="margin-top:6px"><b>How to work it out</b></p>${steps(ex.slice(1))}</div></div>
-    ${more.length ? `<div class="lsec"><h2>3. More worked examples</h2><p class="muted small">Cover the steps and try each one first, then check.</p>
+    ${calc ? `<div class="lsec"><h2>3. Calculations step by step</h2>${calc}</div>` : ""}
+    ${more.length ? `<div class="lsec"><h2>${calc ? "4" : "3"}. More worked examples</h2><p class="muted small">Cover the steps and try each one first, then check.</p>
       ${more.map((m, k) => `<details class="wex"${k === 0 ? " open" : ""}><summary><span class="wq" dir="auto">${m.d ? `<span class="lvl l${m.d}" style="margin:0 6px 0 0">${LVL[m.d]}</span>` : ""}${esc(m.q)}</span></summary>
         <p class="small muted" style="margin-top:8px"><b>How to work it out</b></p>${steps(m.steps || [])}<div class="wa"><b>Answer:</b> <span dir="auto" style="white-space:pre-line">${esc(m.a)}</span></div></details>`).join("")}</div>` : ""}
-    <div class="lsec"><h2>${more.length ? "4" : "3"}. Practice</h2>
+    <div class="lsec"><h2>${3 + (calc ? 1 : 0) + (more.length ? 1 : 0)}. Practice</h2>
       <p class="muted small">${X.tasks.length} questions${X.r > 1 ? " in Set " + X.r : ""}, from Core to Challenge. Stuck on a question? Ask for a hint: you get 3, then the solution.</p>
       ${linksBox(s, t)}
       ${st.read ? "" : `<label class="agree"><input type="checkbox" id="kRead"> I have read the key ideas and worked examples.</label>`}
