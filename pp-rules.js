@@ -351,6 +351,7 @@ function maybeChallenge(q, now){
   const C = o.challenge(q.key); P.chalQ[q.key] = 1; if (!C) return;
   P.chalN = (P.chalN || 0) + 1; P.chalAt = now; challenge(q, C);
 }
+R.banner = (m, k, ms) => banner(m, k, ms);
 R.track = o => {
   R.stop(); css();
   const P = o.P; P.qms = P.qms || {}; P.warned = P.warned || {};
@@ -366,19 +367,24 @@ R.track = o => {
   const tick = () => {
     const now = Date.now(), left = (P.deadline || o.deadline) - now, step = Math.min(5000, now - last); last = now;
     if (left <= 0){ R.stop(); banner("⏰ Time's up! Your paper is being marked now, as it stands.", "bad", 8000); o.onTimeUp(); return; }
-    if (!document.hidden && cur && step > 0 && !R._paused){ P.qms[cur] = (P.qms[cur] || 0) + step; }
+    /* o.countAway (IB): time away from the page still counts on the current question, so leaving to look things up uses up its time */
+    if ((o.countAway || !document.hidden) && cur && step > 0 && !R._paused){ P.qms[cur] = (P.qms[cur] || 0) + step; }
+    /* o.onLock (IB): a question locks when its time plus o.lockGrace runs out */
+    if (o.onLock){ P.lock = P.lock || {}; o.qs.forEach(x => { if (!P.lock[x.key] && (P.qms[x.key] || 0) >= x.allow + (o.lockGrace || 0)){ P.lock[x.key] = 1; try { o.onLock(x); } catch(e){} } }); }
     const q = o.qs.find(x => x.key === cur);
     o.qs.forEach(x => paint(x, P.qms[x.key] || 0, x.key === cur, total));
     if (q && o.DB) try { maybeChallenge(q, now); } catch(e){}
     if (q){ const used = P.qms[q.key] || 0, w = P.warned[q.key] || 0;
       if (used >= q.allow * .75 && !P.warned["o" + q.key]){ P.warned["o" + q.key] = 1; banner(`🟠 Question ${q.n}: a quarter of its time is left (${R.fmtMin(q.allow - used)}). Start finishing this answer.`, "warn", 6000); }
-      if (used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`🔴 Question ${q.n}: its ${R.fmtMin(q.allow)} is up. From now on, ${R.costLine(q, total)}. Finish and move on.`, "bad", 12000); }
+      if (o.onLock && used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`🔴 Question ${q.n}: time is up. It locks in ${Math.round((o.lockGrace || 0) / 1000)} seconds, so finish your sentence and move on.`, "bad", 8000); }
+      else if (o.onLock){ }
+      else if (used >= q.allow && w === 0){ P.warned[q.key] = 1; banner(`🔴 Question ${q.n}: its ${R.fmtMin(q.allow)} is up. From now on, ${R.costLine(q, total)}. Finish and move on.`, "bad", 12000); }
       else if (used >= q.allow + GRACE + w * MIN && w >= 1){ P.warned[q.key] = w + 1; const d = R.deduct(q.mk, used, q.allow), pp = total ? d.lose / total * 100 : 0;
         banner(`🔴 Question ${q.n} is ${d.overMin} minute${d.overMin > 1 ? "s" : ""} over time: −${d.lose} mark${d.lose === 1 ? "" : "s"} so far (−${Math.round(pp * 10) / 10}% of your paper score). Remember, ${R.costLine(q, total)}. Move on now.`, "bad", 12000); }
     }
     [10, 5, 1].forEach(m => { const k = "left" + m; if (left <= m * MIN && !P.warned[k]){ P.warned[k] = 1; banner(`⏳ ${m} minute${m > 1 ? "s" : ""} left on this paper. When time is up it is marked as it stands.`, m === 1 ? "bad" : "warn"); } });
     const qu = q ? P.qms[q.key] || 0 : 0;
-    clock.innerHTML = `⏳ ${R.fmtMin(left)} left${q ? `<br><span style="font-weight:600;font-size:12.5px;color:${qu > q.allow ? "#FFB3BC" : "#CFE0FF"}">Q${q.n}: ${R.fmtMin(qu)} of ${R.fmtMin(q.allow)}</span>` : ""}`;
+    clock.innerHTML = `⏳ ${R.fmtMin(left)} left${q ? `<br><span style="font-weight:600;font-size:12.5px;color:${qu > q.allow ? "#FFB3BC" : "#CFE0FF"}">Q${q.n}: ${P.lock && P.lock[q.key] ? "locked" : R.fmtMin(qu) + " of " + R.fmtMin(q.allow)}</span>` : ""}`;
     if (o.save && now % 15000 < 1100) o.save();
   };
   T = { iv: setInterval(tick, 1000), fi }; tick();

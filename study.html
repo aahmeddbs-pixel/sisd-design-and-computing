@@ -12,8 +12,8 @@
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261125a"></script>
-<script src="pp-rules.js?v=20261129e"></script>
-<script src="study/sealed.js?v=20261217calc"></script>
+<script src="pp-rules.js?v=20261218a"></script>
+<script src="study/sealed.js?v=20261218away"></script>
 <script src="study/papers.js?v=20261128a"></script>
 <style>
 :root{
@@ -1073,15 +1073,24 @@ function ppBuild(s, t){
     .sort((x, y) => bank[x[0]][1] - bank[y[0]][1]);
   A.forEach(c => ps.usedA[c.id] = n); B.forEach(([i, v]) => ps.usedB[i] = { n, v });
   const P = { n, at: Date.now(), deadline: Date.now() + PP_MIN * 60000, A: A.map(c => ({ q:c.q, opts:c.opts || null, ai:c.ai == null ? null : c.ai, how:c.how || "", mk:c.mk, m:c.m, p:c.p })), B, ans:{}, tick:{}, qms:{}, ms:0, stage:"write" };
-  ps.papers.push(P); save(); return P;
+  ps.papers.push(P); P.deadline = Date.now() + ppPaperMs(ppQs(s, t, P)); save(); return P;
 }
 /* every question of a paper, Section A then Section B, in one list */
 function ppQs(s, t, P){
   const bank = PPB[s][t];
   return P.A.map((c, i) => Object.assign({ sec:"A", key:"a" + i }, c)).concat(P.B.map(([bi, v], j) => { const it = bank[bi]; const st = it[0].split("||").map(x => x.trim());
     return { sec:"B", key:"b" + j, q: st[v] || st[0], mk: it[1], m: it[2], p: it[3].split(";").map(x => x.trim()).filter(Boolean), how:"" }; }))
-    .map((q, i, all) => Object.assign(q, { n: i + 1, allow: PPR.allow(q.mk, all.reduce((a, x) => a + x.mk, 0), PP_MIN) }));
+    .map((q, i) => Object.assign(q, { n: i + 1, allow: ppAllow(q) }));
 }
+/* time for each question (18 Dec 2026): enough to read it and write the answer, not enough to go and look it up.
+   Reading at about 240 words a minute, then: a choice question 30 s, a short answer 40 s a mark, an extended answer 20 s to plan + 55 s a mark. */
+function ppAllow(q){
+  const words = (String(q.q || "") + " " + (q.opts || []).join(" ")).split(/\s+/).filter(Boolean).length, read = words * 250;
+  const ms = q.opts ? 30000 + read : q.sec === "A" ? q.mk * 40000 + read : 20000 + q.mk * 55000 + read;
+  return Math.ceil(Math.max(q.opts ? 40000 : 50000, Math.min(8 * 60000, ms)) / 5000) * 5000;
+}
+const PP_LOCK = 20000;   // seconds after a question's time before it locks
+const ppPaperMs = qs => qs.reduce((a, q) => a + q.allow, 0) + 60000;
 const ppTotal = qs => qs.reduce((a, q) => a + q.mk, 0);
 /* suggested ticks: quoted words must appear; numbers must match; otherwise most of the key words must be there */
 const PP_STOP = new Set("a an the of to in on at for by with and or but is are was were be it its this that as from into than then so such any one two use uses using correct correctly answer gives give e.g example examples shown show explains explained explain states state names name with without about each more most can how why what which when where who".split(" "));
@@ -1214,6 +1223,44 @@ function renderPaperList(){
 /* the work clock: counts only while the paper is open, the tab is visible and the student is active */
 let ppOpen = null;
 function ppTimer(P){ ppOpen = P; }
+/* ---------- assessments: locked questions and leaving the screen (18 Dec 2026) ---------- */
+let ppCurQ = null, ppDialog = false;
+function ppLockBox(k, live){
+  const box = document.querySelector('.ppq[data-k="' + k + '"]'); if (!box) return; const ta = box.querySelector("textarea"); if (!ta || ta.readOnly) return;
+  ta.readOnly = true; ta.style.background = "var(--soft)"; ta.style.opacity = ".75";
+  box.insertAdjacentHTML("beforeend", '<span class="small" style="color:var(--bad);font-weight:800">🔒 Time is up: this answer is locked.</span>');
+  if (!live) return;
+  save(); const next = [...document.querySelectorAll(".ppq textarea")].find(x => !x.readOnly && !x.value.trim()) || [...document.querySelectorAll(".ppq textarea")].find(x => !x.readOnly);
+  if (next){ next.focus(); next.scrollIntoView({ block:"center", behavior:"smooth" }); }
+}
+const ppAwayMins = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s"; };
+function ppAwayP(){ const P = ppOpen; return P && VIEW && VIEW.v === "paper" && P.stage === "write" ? P : null; }
+function ppAlert(title, msg, close){
+  const topic = window.SP_ALERT && SP_ALERT.ntfy; if (!topic) return;
+  const url = "https://ntfy.sh/" + topic;
+  try { if (close && navigator.sendBeacon){ navigator.sendBeacon(url, title + ": " + msg); return; } } catch(e){}
+  try { fetch(url, { method:"POST", body: msg, headers: { Title: title, Tags: "warning", Priority: "high" }, keepalive: true }).catch(() => {}); } catch(e){}
+}
+function ppAwayLeave(how){
+  const P = ppAwayP(); if (!P || P.awayAt || ppDialog) return;
+  const q = ppCurQ; P.awayAt = Date.now(); P.awayQ = q ? q.n : 0; P.awayHow = how; save();
+  if (how === "closed"){ const T = topicOf(VIEW.s, VIEW.t); ppAlert("Study Plus: " + FIRST + " closed a past paper", S[VIEW.s].name + " · " + T.title + " · Paper " + P.n + ", on question " + P.awayQ + ". The paper clock keeps running.", true); }
+}
+function ppAwayBack(){
+  const P = ppAwayP(); if (!P || !P.awayAt) return;
+  const ms = Date.now() - P.awayAt, qn = P.awayQ, how = P.awayHow; P.awayAt = null; save();
+  if (ms < 1500) return;   // a blink, not a switch
+  P.away = P.away || []; P.away.push({ at: Date.now() - ms, ms, q: qn, how }); save();
+  const T = topicOf(VIEW.s, VIEW.t), n = P.away.length, tot = P.away.reduce((a, x) => a + x.ms, 0);
+  const msg = S[VIEW.s].name + " · " + T.title + " · Paper " + P.n + ": left on question " + qn + " for " + ppAwayMins(ms) + (how === "closed" ? " (closed the page)" : "") + ". Switch " + n + " in this paper, " + ppAwayMins(tot) + " away in total.";
+  ppAlert("Study Plus: " + FIRST + " switched screens", msg);
+  try { SDC.log("studyaway", ACCT, { study: { subject: S[VIEW.s].name, topic: T.title, paper: P.n, q: qn, secs: Math.round(ms / 1000), n, totalSecs: Math.round(tot / 1000) } }); } catch(e){}
+  try { PPR.banner("👀 You left the paper for " + ppAwayMins(ms) + ". This has been reported to Mr. Ahmed, and the time counted on question " + qn + ".", "bad", 9000); } catch(e){ toast("You left the paper for " + ppAwayMins(ms) + ". This has been reported."); }
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) ppAwayLeave("hidden"); else ppAwayBack(); });
+window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus() && !document.hidden) ppAwayLeave("other window"); }, 400));
+window.addEventListener("focus", () => ppAwayBack());
+window.addEventListener("pagehide", () => ppAwayLeave("closed"));
 setInterval(() => { const P = ppOpen; if (!P || !VIEW || VIEW.v !== "paper" || P.stage === "done"){ ppOpen = null; return; }
   if (document.hidden || Date.now() - lastAct > IDLE_MS) return; P.ms = (P.ms || 0) + 1000; $("clock").textContent = "⏱ " + fmt(P.ms); }, 1000);
 function renderPaper(){
@@ -1226,14 +1273,14 @@ function renderPaper(){
   const head = `<button class="back" id="bk">← Past papers</button>
   <div class="card stack" style="border-top:6px solid ${SUB.colour}">
     <div class="qhead"><div><div class="eyebrow">${esc(SUB.name)} · MYP 2 · Past paper ${P.n}</div><h1 style="margin-top:4px">${esc(T.title)}</h1>
-      <p class="muted small" style="margin-top:4px">${checking ? "Compare each answer with the model answer. Tick every mark point you included: the ticks already there are only suggestions, so change them if they're wrong. Be honest: this is how you find what to improve." : `20 questions · ${max} marks · ${PP_MIN} minutes. Each question shows its time: going over costs marks, and reminders pop up. Once started, the paper must be finished: the clock keeps running even if you leave, and when time is up it is marked as it stands.`}</p></div>
+      <p class="muted small" style="margin-top:4px">${checking ? "Compare each answer with the model answer. Tick every mark point you included: the ticks already there are only suggestions, so change them if they're wrong. Be honest: this is how you find what to improve." : `20 questions · ${max} marks · ${Math.round(ppPaperMs(qs) / 60000)} minutes. Each question has its own time: when it runs out, the question locks and you move on. Leaving this screen during the paper is recorded and reported to Mr. Ahmed, and the time still counts. Once started, the paper must be finished: when time is up it is marked as it stands.`}</p></div>
       <div class="row"><button class="btn sm ghost" id="kAgain">📘 Key knowledge</button></div></div>
     ${checking ? "" : `<div class="pill" id="ppCount" style="align-self:flex-start"></div>`}
   </div>`;
   const qHTML = (q, i) => { const a = String(P.ans[q.key] || ""), tk = P.tick[q.key] || [];
     const secHead = i === 0 ? `<h2 style="margin:6px 0 0">Section A · Short answers</h2>` : i === P.A.length ? `<h2 style="margin:6px 0 0">Section B · Extended answers</h2><p class="muted small" style="margin:0">Each mark is one point. Plan your points before you write.</p>` : "";
     return `${secHead}<div class="card stack ppq" data-k="${q.key}" style="gap:10px;border-left:5px solid ${q.sec === "A" ? "var(--line)" : SUB.colour}">
-      <div class="row" style="justify-content:space-between;align-items:flex-start"><b dir="auto" style="flex:1;min-width:0;font-size:1.02rem">${i + 1}. ${esc(q.q)}${q.how ? ` <span class="muted" style="font-weight:600">${esc(q.how)}</span>` : ""}</b><span class="pill">${q.mk} mark${q.mk > 1 ? "s" : ""} · ${Math.round(q.allow / 60000)} min${ppLose(q, P) ? ` · <span style="color:var(--bad)">−${ppLose(q, P)} time</span>` : ""}</span></div>
+      <div class="row" style="justify-content:space-between;align-items:flex-start"><b dir="auto" style="flex:1;min-width:0;font-size:1.02rem">${i + 1}. ${esc(q.q)}${q.how ? ` <span class="muted" style="font-weight:600">${esc(q.how)}</span>` : ""}</b><span class="pill">${q.mk} mark${q.mk > 1 ? "s" : ""} · ${PPR.fmtMin(q.allow)} min${ppLose(q, P) ? ` · <span style="color:var(--bad)">−${ppLose(q, P)} time</span>` : ""}</span></div>
       ${q.opts ? `<div class="muted small" dir="auto">Options: ${q.opts.map((o, j) => `<b>${"ABCDEF"[j]}</b>) ${esc(o)}`).join(" · ")}</div>` : ""}
       ${checking ? `<div class="ppAns" dir="auto" style="white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px 12px">${a.trim() ? esc(a) : `<span class="muted">(no answer)</span>`}</div>
         <details ${tk.some(Boolean) || !a.trim() ? "" : "open"}><summary style="cursor:pointer;font-weight:800">Model answer</summary><div dir="auto" style="margin-top:6px;line-height:1.55">${esc(q.m)}</div></details>
@@ -1249,16 +1296,19 @@ function renderPaper(){
   const count = () => { const n = qs.filter(q => String(P.ans[q.key] || "").trim()).length; if ($("ppCount")) $("ppCount").textContent = `${n} of 20 answered`; return n; };
   if (!checking){
     count();
-    if (!P.deadline){ P.deadline = Date.now() + PP_MIN * 60000; save(); }
+    if (!P.deadline){ P.deadline = Date.now() + ppPaperMs(qs); save(); }
+    ppAwayBack();   // came back after closing the page in the middle of the paper
     const TT = topicOf(s, t), ideas = (TT.learn && TT.learn.ideas) || [];
-    PPR.track({ P, DB, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.mk, allow:q.allow })), deadline: P.deadline, save, onTimeUp: () => { ppTimeUp(s, t, P); render(); window.scrollTo(0, 0); },
+    PPR.track({ P, DB, qs: qs.map(q => ({ key:q.key, n:q.n, mk:q.mk, allow:q.allow })), deadline: P.deadline, save, countAway: true, lockGrace: PP_LOCK, onLock: q => ppLockBox(q.key, true), onTimeUp: () => { ppTimeUp(s, t, P); render(); window.scrollTo(0, 0); },
       answerOf: k => P.ans[k] || "",
       hints: k => { const q = qs.find(x => x.key === k); return q ? PPR.hintLadder({ q: q.q, mk: q.mk, model: q.m + " " + q.p.join(" "), points: q.p, cmd: ppTerm(q.q), topic: TT.title, ideas }) : []; },
       challenge: () => PPR.challengeFrom([].concat(TT.tasks || [], TT.pool || []), qs.map(q => q.q)) });
-    $("app").querySelectorAll(".ppq textarea").forEach(ta => { const k = ta.closest(".ppq").dataset.k;
+    P.lock = P.lock || {}; Object.keys(P.lock).forEach(k => ppLockBox(k, false));
+    $("app").querySelectorAll(".ppq textarea").forEach(ta => { const k = ta.closest(".ppq").dataset.k; ta.addEventListener("focus", () => ppCurQ = qs.find(q => q.key === k) || ppCurQ);
       ta.addEventListener("input", () => { P.ans[k] = ta.value.slice(0, 4000); lastAct = Date.now(); count(); clearTimeout(ta._s); ta._s = setTimeout(save, 800); });
       ta.addEventListener("paste", e => { e.preventDefault(); toast("Type your own answer: pasting is turned off in past papers."); }); });
-    $("ppCheck").onclick = () => { const n = count(); if (n < 20 && !confirm(`You have answered ${n} of 20 questions. Check your answers now? You can't change them after this.`)) return;
+    ppCurQ = ppCurQ && qs.includes(ppCurQ) ? ppCurQ : qs[0];
+    $("ppCheck").onclick = () => { const n = count(); ppDialog = true; const ok = n >= 20 || confirm(`You have answered ${n} of 20 questions. Check your answers now? You can't change them after this.`); ppDialog = false; if (!ok) return;
       PPR.stop(); P.stage = "check"; P.checkedAt = Date.now();
       qs.forEach(q => { const a = String(P.ans[q.key] || ""); P.tick[q.key] = q.p.map(pt => ppAuto(pt, a));
         if (q.opts && q.ai != null && new RegExp("^\\s*\\(?" + "ABCDEF"[q.ai] + "\\b[).:]?", "i").test(a)) P.tick[q.key][0] = true; });   // "B) …" counts as the right option
@@ -1278,7 +1328,7 @@ function renderPaperResult(s, t, P){
     <div class="row" style="gap:18px">
       <div style="text-align:center;min-width:110px"><div style="font-size:3rem;font-weight:900;color:${col};line-height:1">${R.g}</div><div class="small" style="font-weight:800">Grade (1–8)</div><div class="muted small">${PP_WORD(R.g)}</div></div>
       <div class="stack" style="gap:4px;flex:1;min-width:200px"><b style="font-size:1.4rem">${R.got} / ${R.max} marks · ${R.pct}%</b>
-        <span class="muted small">Section A: ${R.pa}/${R.ma} · Section B: ${R.pb}/${R.mb} · ${fmt(P.ms || 0)} of work${R.ded ? ` · <b style="color:var(--bad)">−${R.ded} for time</b>` : ""}${P.timedOut ? ` · <b style="color:var(--bad)">time ran out</b>` : ""}</span>
+        <span class="muted small">Section A: ${R.pa}/${R.ma} · Section B: ${R.pb}/${R.mb} · ${fmt(P.ms || 0)} of work${R.ded ? ` · <b style="color:var(--bad)">−${R.ded} for time</b>` : ""}${P.timedOut ? ` · <b style="color:var(--bad)">time ran out</b>` : ""}${P.away && P.away.length ? ` · <b style="color:var(--bad)">left the screen ${P.away.length}× (${ppAwayMins(P.away.reduce((a, x) => a + x.ms, 0))})</b>` : ""}</span>
         <span class="bar" style="height:10px"><i style="width:${R.pct}%;background:${col}"></i></span></div>
     </div>
     <div class="card" style="background:var(--okbg);border-color:transparent"><h3 style="margin:0 0 6px">⭐ What went well</h3><ul class="ideas" style="margin:0">${R.well.map(x => `<li dir="auto">${esc(x)}</li>`).join("") || "<li>Keep going: every paper helps.</li>"}</ul></div>
@@ -1324,7 +1374,7 @@ function ppReport(s, t, P){
     subject: S[s].name, sid: s, topic: T.title + " · Past paper " + P.n + " · Grade " + R.g + " (" + R.got + "/" + R.max + " marks)", tid: t + "~pp" + P.n, round: P.n, level: "Past paper", strand: T.strand,
     score: R.pct, right: R.got, n: R.max, lv: R.g, effort: Math.min(100, Math.round((P.ms || 0) / 60000 / PP_MIN * 100)), focus: 100,
     mins: Math.max(1, Math.round((P.ms || 0) / 60000)), secs: Math.round((P.ms || 0) / 1000), got: R.got, unsure: 0, need: R.miss.length, retry: false, fixed: 0,
-    well: R.well.map(x => x.slice(0, 120)), dev: R.dev.map(x => x.slice(0, 220)),
+    well: R.well.map(x => x.slice(0, 120)), dev: (P.away && P.away.length ? ["Left the paper screen " + P.away.length + " time" + (P.away.length > 1 ? "s" : "") + " (" + ppAwayMins(P.away.reduce((a, x) => a + x.ms, 0)) + " in total): " + P.away.map(x => "Q" + x.q + " " + ppAwayMins(x.ms)).join(", ")] : []).concat(R.dev).map(x => x.slice(0, 220)),
     improve: R.miss.slice(0, 20).map(m => ({ q: ("Q" + m.n + " (" + m.got + "/" + m.mk + " marks): " + m.q).slice(0, 220), given: m.given.slice(0, 500) || "(no answer)", right: m.expected.slice(0, 500), why: m.why.join("\n").slice(0, 500), unsure: false })),
     hints: PPR.hintsUsed(P), solutions: 0, totalMs: totals().ms, paper: true };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
@@ -1338,6 +1388,24 @@ window.__study = { ppBuild, ppQs, ppAuto, ppResult, ppPoolA, ppState, hintsFor, 
 </script>
 <script>
 /* open the locked questions, then start Study Plus (IB) */
+/* if anything stops Study Plus from opening, say so on the page (instead of an empty screen), let the student try again, and tell the super admin what went wrong */
+window.SP_FAIL = function(why, err){
+  var app = document.getElementById("app"); if (!app || window.__spFailShown) return; window.__spFailShown = true;
+  var msg = String((err && (err.stack || err.message)) || err || "").slice(0, 600);
+  try { if (window.SDC && SDC.log) SDC.log("studyerror", (function(){ try { var G = SDC.gate(); return G && (G.acct || G.who) || null; } catch(e){ return null; } })(), { why: why, err: msg, ua: navigator.userAgent.slice(0, 160) }); } catch(e){}
+  app.innerHTML = '<div class="card" style="max-width:560px;margin:24px auto;padding:22px"><h2 style="margin-bottom:8px">Study Plus didn\'t open properly</h2>'
+    + '<p class="muted">' + (why === "slow" ? "It is taking too long to load." : "Something went wrong while opening it.") + ' Your saved progress is safe online.</p>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="spRetry">Try again</button><button class="btn ghost" id="spFresh">Clear this device and try again</button></div>'
+    + (msg ? '<details style="margin-top:14px"><summary class="small muted">Details for Mr. Ahmed</summary><pre style="white-space:pre-wrap;font-size:12px;margin-top:6px">' + msg.replace(/[&<>]/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;" }[c]; }) + '</pre></details>' : '') + '</div>';
+  document.getElementById("spRetry").onclick = function(){ location.reload(); };
+  document.getElementById("spFresh").onclick = function(){
+    try { Object.keys(localStorage).forEach(function(k){ if (/^sdc_study/.test(k)) localStorage.removeItem(k); }); } catch(e){}
+    try { sessionStorage.removeItem("sdc_study_sess"); } catch(e){}
+    location.reload(); };
+};
+window.addEventListener("error", function(ev){ if (!window.__spStarted) window.SP_FAIL("error", ev.error || ev.message); });
+window.addEventListener("unhandledrejection", function(ev){ if (!window.__spStarted) window.SP_FAIL("error", ev.reason); });
+setTimeout(function(){ var app = document.getElementById("app"); if (app && !app.children.length && !document.querySelector("form[autocomplete=off]")) window.SP_FAIL("slow", "Nothing showed after 30 seconds"); }, 30000);
 (async function(){
   var home = function(msg){ try { sessionStorage.setItem("sdc_msg", JSON.stringify({ msg: msg || "Choose your course to sign in.", kind:"warn" })); } catch(e){} location.replace(window.SDC ? SDC.PORTAL : "./"); };
   if (!window.SEAL || !SEAL.ok) return home("Open Study Plus in an up-to-date browser (Chrome, Edge, Safari or Firefox).");
@@ -1352,8 +1420,9 @@ window.__study = { ppBuild, ppQs, ppAuto, ppResult, ppPoolA, ppState, hintsFor, 
   try { if (window.SEAL_PAPERS && window.STUDY){ const S = window.STUDY, fp = Object.keys(S).sort().map(k => k + ":" + ((S[k].topics || []).map(t => t.id).sort().join(","))).join("|");
     const kp = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("sp-papers|v1|" + fp)));
     SEAL.run([["papers.js", await SEAL.open(kp, window.SEAL_PAPERS)]]); } } catch(e){ console.warn("Past papers could not be opened", e); }
-  window.STUDY_MAIN();
-})();
+  try { window.STUDY_MAIN(); window.__spStarted = true; } catch(e){ window.SP_FAIL("error", e); }
+  if (!document.getElementById("app").children.length) window.SP_FAIL("error", "The home page did not draw");
+})().catch(function(e){ window.SP_FAIL("error", e); });
 </script>
 </body>
 </html>
