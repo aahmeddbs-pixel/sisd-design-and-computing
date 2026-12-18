@@ -516,7 +516,7 @@ function totals(){
 let VIEW = { v:"home" };
 function go(v){ VIEW = v; stopWork(); render(); window.scrollTo(0, 0); }
 function stopWork(){ working = null; $("clock").classList.add("hidden"); try { stopHints(); } catch(e){} }
-function startWork(s, t, r){ working = { s, t, r }; lastAct = Date.now(); $("clock").classList.remove("hidden"); $("clock").textContent = "⏱ " + fmt(run(s, t, r).o.ms || 0); }
+function startWork(s, t, r){ working = { s, t, r }; lastAct = Date.now(); { const o0 = run(s, t, r).o; if (!o0.t0){ o0.t0 = Date.now(); save(); } } $("clock").classList.remove("hidden"); $("clock").textContent = "⏱ " + fmt(run(s, t, r).o.ms || 0); }
 function render(){
   ppSweep();
   if (VIEW.v !== "paper" && window.PPR) PPR.stop();
@@ -896,6 +896,19 @@ function analysis(s, t, r){
     else if (a.rate >= 2){ improve.push({ q: task.q, right: rightText(task), given: givenText(task, a.g), unsure: true }); gaps.push(i); } });
   return { well, improve, gaps };
 }
+/* ---------- exact timing for every piece of work (18 Dec 2026): when it started and was handed in, the active time to the second, and every time the student left the screen ---------- */
+const dubai = (ms, withDay) => { try { return new Date(ms).toLocaleString("en-GB", Object.assign({ hour:"2-digit", minute:"2-digit", second:"2-digit", timeZone:"Asia/Dubai" }, withDay ? { weekday:"short", day:"numeric", month:"short" } : {})); } catch(e){ return new Date(ms).toLocaleString(); } };
+const exactDur = ms => { const t = Math.round((ms || 0) / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60; return (h ? h + " h " : "") + (h || m ? m + " min " : "") + sec + " s"; };
+function timingLine(activeMs, t0, away){
+  const n = (away || []).length, tot = (away || []).reduce((a, x) => a + x.ms, 0);
+  return "⏱ " + exactDur(activeMs) + " active · " + (t0 ? dubai(t0, true) + " to " : "submitted ") + dubai(Date.now(), !t0) + " · " + (n ? "left the screen " + n + "× (" + exactDur(tot) + ")" : "no screen switches");
+}
+function workAwayLeave(){ if (!working || VIEW.v === "paper") return; const o = run(working.s, working.t, working.r).o; if (o.awayAt) return; o.awayAt = Date.now(); save(); }
+function workAwayBack(){ if (!working || VIEW.v === "paper") return; const o = run(working.s, working.t, working.r).o; if (!o.awayAt) return;
+  const ms = Date.now() - o.awayAt; o.awayAt = null; if (ms >= 1500){ o.away = o.away || []; o.away.push({ at: Date.now() - ms, ms }); } save(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) workAwayLeave(); else workAwayBack(); });
+window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus() && !document.hidden) workAwayLeave(); }, 400));
+window.addEventListener("focus", () => workAwayBack());
 function report(s, t, isRetry, r){
   const T = topicOf(s, t), X = run(s, t, r), sc = runScore(s, t, X.r), A = analysis(s, t, X.r), o = X.o;
   const fixedNow = isRetry ? Object.values(o.retry || {}).filter(q => q.ok).length : 0;
@@ -905,8 +918,9 @@ function report(s, t, isRetry, r){
     hints: Object.values(o.hn || {}).reduce((a, b) => a + b, 0), solutions: Object.values(o.ans || {}).filter(q => q.sol).length,
     totalMs: totals().ms };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
-  try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
-  try { SDC.studyReport(ACCT, data); } catch(e){}
+  const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
+  try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
+  try { SDC.studyReport(ACCT, timed); } catch(e){}
 }
 function renderSummary(){
   const s = VIEW.s, t = VIEW.t, SUB = S[s], T = topicOf(s, t), X = run(s, t, VIEW.r), r = X.r, o = X.o, tasks = X.tasks, sc = runScore(s, t, r), A = analysis(s, t, r);
@@ -1378,12 +1392,13 @@ function ppReport(s, t, P){
     improve: R.miss.slice(0, 20).map(m => ({ q: ("Q" + m.n + " (" + m.got + "/" + m.mk + " marks): " + m.q).slice(0, 220), given: m.given.slice(0, 500) || "(no answer)", right: m.expected.slice(0, 500), why: m.why.join("\n").slice(0, 500), unsure: false })),
     hints: PPR.hintsUsed(P), solutions: 0, totalMs: totals().ms, paper: true };
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
-  try { SDC.log("studyplus", ACCT, { study: data }); } catch(e){}
-  try { SDC.studyReport(ACCT, data); } catch(e){}
+  const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(P.ms || 0, P.at, P.away), t0: P.at, awayN: (P.away || []).length, awayMs: (P.away || []).reduce((a, x) => a + x.ms, 0) });
+  try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
+  try { SDC.studyReport(ACCT, timed); } catch(e){}
 }
 
 if (window.SPN) SPN.init({ $, S, go, save, tstate, topicOf, run, openTasks, toast, say: (t, rtl) => say(t, rtl), get VIEW(){ return VIEW; } });
-window.__study = { ppBuild, ppQs, ppAuto, ppResult, ppPoolA, ppState, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
+window.__study = { report, ppReport, startWork, ppBuild, ppQs, ppAuto, ppResult, ppPoolA, ppState, hintsFor, mark, topicScore, runScore, run, buildRound, ensureRounds, mergeIn, DB: () => DB, SESS, ready: () => READY, Cloud };   // used by the self-test
 };
 </script>
 <script>
