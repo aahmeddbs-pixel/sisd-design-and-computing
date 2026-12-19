@@ -65,3 +65,8 @@ One sign-in page for SISD's Computer Science (Python Pathways), Design and IT co
 - **Grades 10–11:** in depth, with MYP command terms (justify, evaluate, judgement, the level 7–8 descriptor). **Grades 6–9:** detailed, in easy words.
 - **Before every criterion feedback PDF** (one student or a whole class) an **academic integrity check** runs on the assessed work and its brief is printed at the bottom, marked teacher only. It is also in the student's feedback window (🔎).
 - Methods: typed vs pasted characters per answer (the Design course records this from 27 Nov 2026), typing volume vs saved work, AI-typical wording, formatting from other tools (markdown, em dashes, smart quotes, US spellings), sentence rhythm, vocabulary for the grade, style shift, similarity with classmates' answers to the same task (names the student and quotes the shared words), and copied task wording. Indicators, not proof.
+
+## Grade 6 Computer Science paused (19 Dec 2026)
+- Python Pathways is paused for Grade 6: `CS_PAUSED_GRADES = ["6"]` in `python-pathways/index.html`. Grade 6 students are stopped at sign-in (and new Grade 6 sign-ups) with a friendly "paused, your work is saved" message, logged as `cspaused`.
+- Nothing is deleted: accounts, progress, saved code and the sync sheets are untouched. Test accounts still get in.
+- To resume: remove "6" from that list (one-line change). Grades 7–8 and 11–12 are unchanged.
