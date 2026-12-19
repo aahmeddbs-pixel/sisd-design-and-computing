@@ -215,6 +215,10 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
         <p class="muted small" style="margin-top:4px">Switch on <b>Unit</b> to show the unit to Grade 7 Computer Science students (a card appears above their Python lessons). Then open each stage when the class is ready. A stage only opens if the unit is on.</p>
         <div class="scroll" style="margin-top:10px"><table class="tbl" id="swCs"></table></div>
         <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="gdPreview">👁 Preview the Game Dev unit as a student</button></div>
+        <h2 style="margin-top:22px">Esports electives (Grades 6–8)</h2>
+        <p class="muted small" style="margin-top:4px">Switch on <b>Course</b> to make a grade's Esports course visible on the Esports page (staff only), then open each unit when its term starts. Unit 1: September to December · Unit 2: January to Easter · Unit 3: after Easter to the end of the year. Closed units show only their title.</p>
+        <div class="scroll" style="margin-top:10px"><table class="tbl" id="swEs"></table></div>
+        <div class="row" style="margin-top:8px"><a class="btn ghost sm" href="esports.html" target="_blank" rel="noopener">🎮 Open the Esports courses</a></div>
         <div class="row" style="margin-top:14px"><button class="btn" id="swGo">Apply switches</button></div>
         <div id="swMsg"></div>
       </div>
@@ -600,7 +604,7 @@ async function admSecurityCard(){
   };
 }
 function enter(){
-  try { localStorage.setItem("sdc_staff_until", String(Date.now() + 12 * 3600e3)); } catch(e){}   // staff-only pages (Voice Studio) open for 12 hours after a staff sign-in
+  try { localStorage.setItem("sdc_staff_until", String(Date.now() + 12 * 3600e3)); if (isSuper()) localStorage.setItem("sdc_staff_super", "1"); else localStorage.removeItem("sdc_staff_super"); } catch(e){}   // staff-only pages (Voice Studio, Esports) (Voice Studio) open for 12 hours after a staff sign-in
   $("locked").classList.add("hidden"); $("app").classList.remove("hidden"); $("outBtn").classList.remove("hidden");
   document.querySelectorAll("[data-super]").forEach(e => e.classList.toggle("hidden", !isSuper()));
   $("whoTitle").textContent = isSuper() ? "Super admin" : "Teacher dashboard";
@@ -608,7 +612,7 @@ function enter(){
   $("stTitle").textContent = isSuper() ? "Students" : "My students";
   start();
 }
-$("outBtn").onclick = () => { try { localStorage.removeItem("sdc_staff_until"); } catch(e){} location.reload(); };
+$("outBtn").onclick = () => { try { localStorage.removeItem("sdc_staff_until"); localStorage.removeItem("sdc_staff_super"); } catch(e){} location.reload(); };
 
 /* ---------------- tabs ---------------- */
 const TABS = ["hp","students","log","answers","teachers","switches","setup","study","gamedev"];
@@ -2120,6 +2124,14 @@ async function renderSwitches(){
   $("swCs").innerHTML = `<tr><th>Unit</th>${cols.map(c => `<th>${c[1]}</th>`).join("")}</tr><tr><td><b>G7 CS · Game Development</b><div class="muted small">MakeCode Arcade</div></td>${cols.map(c => `<td><button class="sw" role="switch" aria-label="Game Development ${c[0]}" aria-checked="${!!gs[c[0]]}" data-gk="${c[0]}"></button></td>`).join("")}</tr>`;
   $("swCs").querySelectorAll(".sw").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", on); SW[GK] = SW[GK] || {}; SW[GK][b.dataset.gk] = on;
     if (b.dataset.gk === "on" && on && !["s1","s2","s3","s4"].some(k => SW[GK][k])){ SW[GK].s1 = true; const s1 = $("swCs").querySelector('[data-gk="s1"]'); if (s1) s1.setAttribute("aria-checked", true); } });
+  /* Esports electives: esp6 / esp7 / esp8 = { on, u1, u2, u3 } */
+  const ecols = [["on","Course"],["u1","Unit 1<br><span class='muted small'>Sep – Dec</span>"],["u2","Unit 2<br><span class='muted small'>Jan – Easter</span>"],["u3","Unit 3<br><span class='muted small'>Easter – July</span>"]];
+  if ($("swEs")){
+    $("swEs").innerHTML = `<tr><th>Course</th>${ecols.map(c => `<th>${c[1]}</th>`).join("")}</tr>` + ["6","7","8"].map(g => { const k = "esp" + g, v = SW[k] || {};
+      return `<tr><td><b>G${g} Esports</b><div class="muted small">${["Rookie Arena","Contender League","Pro League"][+g - 6]}</div></td>${ecols.map(c => `<td><button class="sw" role="switch" aria-label="Grade ${g} Esports ${c[0]}" aria-checked="${!!v[c[0]]}" data-ek="${k}" data-eu="${c[0]}"></button></td>`).join("")}</tr>`; }).join("");
+    $("swEs").querySelectorAll(".sw").forEach(b => b.onclick = () => { const on = b.getAttribute("aria-checked") !== "true", k = b.dataset.ek; b.setAttribute("aria-checked", on); SW[k] = SW[k] || {}; SW[k][b.dataset.eu] = on;
+      if (b.dataset.eu === "on" && on && !["u1","u2","u3"].some(u => SW[k][u])){ SW[k].u1 = true; const u1 = $("swEs").querySelector(`[data-ek="${k}"][data-eu="u1"]`); if (u1) u1.setAttribute("aria-checked", true); } });
+  }
 }
 $("swGo").onclick = async () => { $("swGo").disabled = true;
   const ok = await publishCourseState(Object.assign({}, STATE, { unlocks: SW }));

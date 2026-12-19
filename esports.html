@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<script>/* staff only: opens after a staff sign-in on the Staff dashboard (12 hours) */
+(function(){ if (location.protocol === "file:") return; let t = 0; try { t = +localStorage.getItem("sdc_staff_until") || 0; } catch(e){}
+  if (t < Date.now()){ document.documentElement.style.display = "none"; location.replace("admin.html"); } })();</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Esports Electives · SISD Design and Computing</title>
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<script src="sdc.js?v=20261219esp"></script>
+<script src="esports-data.js?v=20261219a"></script>
+<style>
+:root{--navy:#1B2D4E;--red:#DC2B3E;--ink:#1d2433;--muted:#5d6577;--line:#dfe3ea;--bg:#f4f6fa;--card:#fff;--neon:#19d3c5;--violet:#7b5cff}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--bg);line-height:1.45}
+.top{background:linear-gradient(120deg,var(--navy) 0%,#22396a 55%,#3a2a7a 100%);color:#fff;padding:14px 18px;position:relative;overflow:hidden}
+.top:after{content:"";position:absolute;inset:auto -40px -60px auto;width:260px;height:160px;background:radial-gradient(circle,rgba(25,211,197,.35),transparent 70%)}
+.top .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{background:var(--red);color:#fff;font-weight:700;padding:4px 9px;border-radius:6px;letter-spacing:.5px}
+.brand{font-size:20px;font-weight:700}.top a{color:#fff;margin-left:auto;font-size:14px}
+.wrap{max-width:1180px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tab{border:2px solid var(--navy);background:#fff;color:var(--navy);padding:8px 14px;border-radius:999px;font-weight:700;cursor:pointer;font-size:14px}
+.tab.on{background:var(--navy);color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px rgba(27,45,78,.05)}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:0 0 8px;color:var(--navy)}h3{font-size:16px;margin:12px 0 6px;color:var(--navy)}
+.muted{color:var(--muted)}.small{font-size:13px}
+.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+.rank{display:inline-block;background:linear-gradient(90deg,var(--red),var(--violet));color:#fff;border-radius:8px;padding:3px 10px;font-weight:700;font-size:13px;margin-bottom:6px}
+.units{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.unit{border:2px solid var(--line);border-radius:14px;padding:14px;background:#fff;cursor:pointer;position:relative}
+.unit.on{border-color:var(--navy)}.unit.sel{box-shadow:0 0 0 3px var(--neon)}
+.unit.locked{cursor:default;background:#f7f8fb}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#e9edf5;color:var(--navy);margin-right:4px}
+.badge.red{background:#fde8ea;color:var(--red)}.badge.lab{background:#e6fbf9;color:#0b8077}.badge.prev{background:#efeaff;color:#5a3fd6}
+.slist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.sess{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.sess:hover{border-color:var(--navy)}.sess b{display:block;margin:4px 0}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top;font-size:14px}th{background:#eef1f7;color:var(--navy)}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;font-size:14px}
+.btn.red{background:var(--red)}.btn.ghost{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{border-left:5px solid var(--navy);background:#f7f9fc;border-radius:8px;padding:10px 12px;margin:8px 0}
+.box.red{border-color:var(--red)}.box.neon{border-color:var(--neon)}.box.vio{border-color:var(--violet)}
+ul{margin:6px 0 6px 20px;padding:0}
+.hidden{display:none!important}
+.notice{padding:10px 12px;border-radius:10px;background:#fff7e6;border:1px solid #f3d28b;margin:8px 0}
+select,input,textarea{font:inherit;padding:6px;border:1px solid #c7cdd8;border-radius:8px}
+textarea{width:100%}
+/* present mode */
+#show{position:fixed;inset:0;background:radial-gradient(circle at 80% 20%,#3a2a7a,var(--navy) 60%);color:#fff;z-index:50;display:flex;flex-direction:column}
+#show .sl{flex:1;display:flex;flex-direction:column;justify-content:center;padding:4vh 7vw}
+#show h2{color:#fff;font-size:5vh;margin:0 0 2vh}#show .k{font-size:3.2vh;line-height:1.5}#show .tag{color:var(--neon);font-weight:700;font-size:2.4vh;letter-spacing:1px;text-transform:uppercase}
+#show .bar{display:flex;gap:8px;padding:10px 16px;background:rgba(0,0,0,.25);align-items:center}
+#show .bar .btn{background:rgba(255,255,255,.15)}#show .tm{margin-left:auto;font-size:22px;font-weight:700}
+@media (max-width:820px){.hero,.grid2,.units{grid-template-columns:1fr}}
+@media print{.top,.tabs,.noprint,#show{display:none!important}body{background:#fff}.card{box-shadow:none;break-inside:avoid}.wrap{max-width:none;padding:0}.printall .sessfull{break-before:page}}
+</style>
+</head>
+<body>
+<div class="top"><div class="in"><span class="logo">SISD</span><span class="brand">🎮 Esports Electives 2027–28</span><span class="small" style="opacity:.85">Grades 6–8 · 3 lessons a fortnight · 50 minutes</span><a href="admin.html">← Staff dashboard</a></div></div>
+<div class="wrap">
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</div>
+<div id="show" class="hidden"></div>
+<script>
+(function(){
+"use strict";
+const E = window.ESP, $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const OFF = location.protocol === "file:";
+let SUPER = OFF; try { SUPER = SUPER || localStorage.getItem("sdc_staff_super") === "1"; } catch(e){}
+let SW = {}, swLoaded = false;
+const fmt = iso => { const d = new Date(iso + "T00:00:00"); return d.toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short", year:"numeric" }); };
+const unitOpen = (g, n) => OFF || (SW["esp" + g] && SW["esp" + g].on && SW["esp" + g]["u" + n]);
+const courseOn = g => OFF || !!(SW["esp" + g] && SW["esp" + g].on);
+const canSee = (g, n) => unitOpen(g, n) || SUPER;
+
+async function loadSwitches(){
+  try { if (window.SDC && SDC.loadState){ const r = await SDC.loadState(), st = r && r.state;
+    if (st && (!SDC.freshSwitches || SDC.freshSwitches(st))){ const u = st.unlocks || {}; ["6","7","8"].forEach(g => { if (u["esp" + g]) SW["esp" + g] = u["esp" + g]; }); } } } catch(e){}
+  swLoaded = true;
+}
+
+/* ---------- state ---------- */
+let TAB = "6", UNIT = null, SESS = null;
+function tabs(){
+  const T = [["6","Grade 6 · Rookie"],["7","Grade 7 · Contender"],["8","Grade 8 · Pro"],["cal","📅 Calendar 2027–28"],["track","📈 Interest & Progress"],["about","ℹ️ How the course works"]];
+  $("tabs").innerHTML = T.map(([k, l]) => `<button class="tab${TAB === k ? " on" : ""}" data-t="${k}">${l}</button>`).join("");
+  $("tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { TAB = b.dataset.t; UNIT = null; SESS = null; render(); });
+}
+function render(){ tabs(); const v = $("view");
+  if (TAB === "cal") return v.innerHTML = calView();
+  if (TAB === "track") return trackView();
+  if (TAB === "about") return v.innerHTML = aboutView();
+  v.innerHTML = gradeView(TAB); wireGrade(TAB);
+}
+
+/* ---------- grade view ---------- */
+function gradeView(g){
+  const C = E.COURSES[g];
+  let h = `<div class="card hero"><div><span class="rank">${esc(C.rank)}</span><h1>Grade ${g} Esports</h1><div class="muted">${esc(C.tag)}</div><p>${esc(C.aim)}</p>
+    <div class="row noprint"><button class="btn ghost" id="printAll">🖨 Print / PDF the whole Grade ${g} course</button></div></div>
+    <div><h3>Year at a glance</h3><table>${C.units.map(u => `<tr><td><b>Unit ${u.n}</b><div class="small muted">${esc(E.CAL[u.term].name)}</div></td><td>${esc(u.name)}</td></tr>`).join("")}</table></div></div>`;
+  if (!OFF && swLoaded && !courseOn(g)) h += `<div class="notice">🔒 <b>Grade ${g} Esports is switched off.</b> ${SUPER ? "You can preview it as super admin. Turn it on in the Staff dashboard → 🔀 Switches → Esports electives." : "The super admin turns it on in 🔀 Switches."}</div>`;
+  h += `<div class="units">` + C.units.map(u => { const open = unitOpen(g, u.n), see = canSee(g, u.n);
+    return `<div class="unit${open ? " on" : " locked"}${UNIT === u.n ? " sel" : ""}" data-u="${u.n}" ${see ? 'tabindex="0" role="button"' : ""}>
+      <span class="badge">Unit ${u.n}</span><span class="badge red">${esc(E.CAL[u.term].name)}</span>${open ? "" : see ? '<span class="badge prev">Preview</span>' : '<span class="badge">🔒 Closed</span>'}
+      <h3>${esc(u.name)}</h3><div class="small muted">${esc(E.CAL[u.term].span)}</div>
+      ${see ? `<p class="small">${esc(u.goal)}</p><div class="small"><b>Project:</b> ${esc(u.project)}</div>` : `<p class="small muted">Opens when the super admin switches this unit on.</p>`}</div>`; }).join("") + `</div>`;
+  if (UNIT && canSee(g, UNIT)){
+    const u = C.units[UNIT - 1], W = E.CAL[u.term].weeks;
+    h += `<div class="card" style="margin-top:14px"><h2>Unit ${u.n}: ${esc(u.name)}</h2><p>${esc(u.goal)}</p><div class="grid2"><div class="box"><b>Platforms and tools</b><br>${esc(u.tools)}</div><div class="box red"><b>Unit project</b><br>${esc(u.project)}</div></div>
+      <div class="slist">${u.s.map((s, i) => `<button class="sess" data-s="${i}"><span class="badge">Session ${i + 1}</span>${E.hasLab(i + 1) ? '<span class="badge lab">+ Arena Lab</span>' : ""}<b>${esc(s.t)}</b><span class="small muted">Week of ${fmt(W[i])}</span></button>`).join("")}</div></div>`;
+    if (SESS != null) h += sessView(g, u, SESS);
+  }
+  return h;
+}
+function sessBody(g, u, i){
+  const s = u.s[i], W = E.CAL[u.term].weeks, lab = E.hasLab(i + 1);
+  const steps = [s.hook, s.learn.join(" · "), s.ind, s.sq, "Progress check: " + s.check + " Students rate their interest (1–4) and add one line to their log."];
+  return `<div class="row" style="justify-content:space-between"><div><span class="badge">Grade ${g} · Unit ${u.n} · Session ${i + 1}</span>${lab ? '<span class="badge lab">Two-lesson week</span>' : '<span class="badge">One-lesson week</span>'}<h2 style="margin-top:6px">${esc(s.t)}</h2><div class="muted small">Week of ${fmt(W[i])} · ${esc(E.CAL[u.term].name)}</div></div>
+    <div class="row noprint"><button class="btn red" data-present="${i}">▶ Present</button><button class="btn ghost" onclick="window.print()">🖨 Print</button></div></div>
+    <div class="box neon"><b>⚡ Hook:</b> ${esc(s.hook)}</div>
+    <h3>Key ideas</h3><ul>${s.learn.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <h3>Lesson 1 · 50 minutes</h3><table><tr><th style="width:70px">Min</th><th style="width:150px">Stage</th><th>What happens</th></tr>${E.FLOW.map((f, k) => `<tr><td>${f[0]}</td><td><b>${f[1]}</b></td><td>${esc(steps[k])}</td></tr>`).join("")}</table>
+    <div class="grid2"><div class="box"><b>🎯 Solo quest</b><br>${esc(s.ind)}</div><div class="box red"><b>🤝 Squad mission</b><br>${esc(s.sq)}<div class="small muted" style="margin-top:4px">Rotate roles: ${E.ROLES.map(r => r.split(" (")[0]).join(", ")}.</div></div></div>
+    <div class="box vio"><b>${lab ? "🕹 Arena Lab · Lesson 2 (50 minutes)" : "🕹 Extension (club, flex week or early finishers)"}</b><br>${esc(/Single-lesson/.test(s.lab) ? "Use the time for squad reflection and the House leaderboard, or replay a favourite challenge from this unit." : s.lab)}${lab ? '<div class="small muted" style="margin-top:4px">Lab shape: 5 warm-up · 35 hands-on play/build · 10 share, scores and XP.</div>' : ""}</div>
+    <div class="grid2"><div class="box"><b>🛠 Platforms</b><br>${esc(s.tool)}</div><div class="box"><b>💼 Career spotlight</b><br>${esc(s.role)}</div></div>
+    <div class="grid2"><div class="box neon"><b>🚀 Future of gaming</b><br>${esc(s.fut)}</div><div class="box red"><b>✅ Progress check (not graded)</b><br>${esc(s.check)}</div></div>`;
+}
+function sessView(g, u, i){ return `<div class="card sessfull" id="sessCard">${sessBody(g, u, i)}</div>`; }
+function wireGrade(g){
+  const v = $("view");
+  v.querySelectorAll(".unit").forEach(el => { const n = +el.dataset.u; if (!canSee(g, n)) return;
+    const go = () => { UNIT = n; SESS = null; render(); setTimeout(() => { const c = v.querySelector(".slist"); if (c) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 50); };
+    el.onclick = go; el.onkeydown = e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); go(); } }; });
+  v.querySelectorAll(".sess").forEach(b => b.onclick = () => { SESS = +b.dataset.s; render(); setTimeout(() => { const c = $("sessCard"); if (c) c.scrollIntoView({ behavior:"smooth", block:"start" }); }, 50); });
+  v.querySelectorAll("[data-present]").forEach(b => b.onclick = () => present(g, E.COURSES[g].units[UNIT - 1], +b.dataset.present));
+  const pa = $("printAll"); if (pa) pa.onclick = () => printAll(g);
+}
+function printAll(g){
+  const C = E.COURSES[g]; const units = C.units.filter(u => canSee(g, u.n));
+  const w = document.createElement("div"); w.className = "printall";
+  w.innerHTML = `<div class="card"><h1>Grade ${g} Esports · ${esc(C.rank)}</h1><p>${esc(C.aim)}</p></div>` + units.map(u => `<div class="card"><h2>Unit ${u.n}: ${esc(u.name)}</h2><p>${esc(u.goal)}</p><p><b>Tools:</b> ${esc(u.tools)}<br><b>Project:</b> ${esc(u.project)}</p></div>` + u.s.map((s, i) => `<div class="card sessfull">${sessBody(g, u, i)}</div>`).join("")).join("");
+  const v = $("view"), keep = v.innerHTML; v.innerHTML = ""; v.appendChild(w);
+  setTimeout(() => { window.print(); v.innerHTML = keep; wireGrade(g); }, 150);
+}
+
+/* ---------- present mode ---------- */
+let timer = null;
+function present(g, u, i){
+  const s = u.s[i], lab = E.hasLab(i + 1);
+  const slides = [
+    ["Grade " + g + " · Unit " + u.n + " · Session " + (i + 1), s.t, `<div class="k">⚡ ${esc(s.hook)}</div>`],
+    ["Level briefing", "Key ideas", `<ul class="k">${s.learn.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`],
+    ["Solo quest", "🎯 Your challenge", `<div class="k">${esc(s.ind)}</div>`],
+    ["Squad mission", "🤝 Squad up", `<div class="k">${esc(s.sq)}</div><div class="k" style="font-size:2.3vh;margin-top:2vh;opacity:.85">Roles: ${E.ROLES.map(r => r.split(" (")[0]).join(" · ")}</div>`],
+    ["Career spotlight", "💼 " + s.role, `<div class="k">🚀 ${esc(s.fut)}</div>`],
+    ["Respawn & reflect", "✅ Did we level up?", `<div class="k">${esc(s.check)}<br><br>Rate your interest today: 1 ⭐ · 2 ⭐⭐ · 3 ⭐⭐⭐ · 4 ⭐⭐⭐⭐</div>`]
+  ];
+  if (lab && !/Single-lesson/.test(s.lab)) slides.push(["Arena Lab · Lesson 2", "🕹 Arena Lab", `<div class="k">${esc(s.lab)}</div>`]);
+  let k = 0, end = 0; const el = $("show");
+  const draw = () => { const [tag, h, body] = slides[k];
+    el.innerHTML = `<div class="sl"><div class="tag">${esc(tag)}</div><h2>${esc(h)}</h2>${body}</div><div class="bar"><button class="btn" id="pv">◀</button><button class="btn" id="nx">▶</button><span>${k + 1} / ${slides.length}</span><button class="btn" id="t5">⏱ 5 min</button><button class="btn" id="t13">⏱ 13 min</button><button class="btn" id="t17">⏱ 17 min</button><span class="tm" id="tm"></span><button class="btn" id="cl">✕ Close</button></div>`;
+    $("pv").onclick = () => { k = Math.max(0, k - 1); draw(); }; $("nx").onclick = () => { k = Math.min(slides.length - 1, k + 1); draw(); };
+    $("cl").onclick = close; [5, 13, 17].forEach(m => $("t" + m).onclick = () => { end = Date.now() + m * 60000; tick(); }); tick(); };
+  const tick = () => { const t = $("tm"); if (!t) return; if (!end){ t.textContent = ""; return; } const left = Math.max(0, end - Date.now()); t.textContent = Math.floor(left / 60000) + ":" + String(Math.floor(left / 1000) % 60).padStart(2, "0") + (left ? "" : " ⏰"); };
+  clearInterval(timer); timer = setInterval(tick, 500);
+  const key = e => { if (e.key === "ArrowRight" || e.key === " "){ k = Math.min(slides.length - 1, k + 1); draw(); } else if (e.key === "ArrowLeft"){ k = Math.max(0, k - 1); draw(); } else if (e.key === "Escape") close(); };
+  function close(){ el.classList.add("hidden"); clearInterval(timer); document.removeEventListener("keydown", key); try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e){} }
+  document.addEventListener("keydown", key); el.classList.remove("hidden"); draw();
+  try { el.requestFullscreen && el.requestFullscreen().catch(() => {}); } catch(e){}
+}
+
+/* ---------- calendar ---------- */
+function calView(){
+  let h = `<div class="card"><h2>📅 Esports calendar 2027–28</h2><p class="small muted">Built on the UAE Ministry of Education unified calendar for 2027–28 (start Mon 30 Aug 2027, mid-term 11–17 Oct, winter break 13 Dec–2 Jan, spring break 27 Mar–2 Apr, last day Fri 30 Jun 2028). SISD's own 2027–28 calendar wasn't published yet when this was planned: check it when it comes out. Eid and Ramadan dates are expected dates until moon sighting.</p>
+    <p class="small">Every session is one week. <span class="badge lab">+ Arena Lab</span> weeks have a second lesson, so classes get 3 lessons a fortnight: 15 lessons a term, 45 a year. The same dates apply to Grades 6, 7 and 8.</p></div>`;
+  [1, 2, 3].forEach(t => { const c = E.CAL[t];
+    const rows = c.weeks.map((w, i) => ({ w, html:`<tr><td>${fmt(w)}</td><td><b>Session ${i + 1}</b> ${E.hasLab(i + 1) ? '<span class="badge lab">2 lessons</span>' : '<span class="badge">1 lesson</span>'}</td><td>${["6","7","8"].map(g => `G${g}: ${esc(E.COURSES[g].units[t - 1].s[i].t)}`).join("<br>")}</td></tr>` }))
+      .concat(c.flex.map(([w, note]) => ({ w, html:`<tr style="background:#f7f8fb"><td>${fmt(w)}</td><td colspan="2" class="muted">${esc(note)}</td></tr>` }))).sort((a, b) => a.w.localeCompare(b.w));
+    h += `<div class="card"><h2>${esc(c.name)} · Unit ${t}</h2><div class="small muted" style="margin-bottom:8px">${esc(c.span)}</div><table><tr><th style="width:150px">Week of</th><th style="width:170px">Session</th><th>Grade 6 · Grade 7 · Grade 8</th></tr>${rows.map(r => r.html).join("")}</table></div>`; });
+  return h;
+}
+
+/* ---------- about ---------- */
+function aboutView(){
+  return `<div class="card"><h2>How the course works</h2>
+    <p>Esports is an <b>elective</b>: students are not graded. Teachers track <b>Interest</b> and <b>Progress</b> each unit, and students keep a one-line log each lesson.</p>
+    <h3>Structure</h3><ul><li>3 units a year, one a term, 10 sessions a unit (30 weeks).</li><li>3 lessons a fortnight: every session has a 50-minute core lesson; sessions 1, 3, 5, 7 and 9 also have an Arena Lab.</li><li>Progression: Grade 6 Rookie (discover) → Grade 7 Contender (analyse and build) → Grade 8 Pro (data, AI, business and future tech).</li></ul>
+    <h3>Every lesson (50 minutes)</h3><table>${E.FLOW.map(f => `<tr><td style="width:70px">${f[0]}</td><td style="width:150px"><b>${f[1]}</b></td><td>${esc(f[2])}</td></tr>`).join("")}</table>
+    <h3>Squad roles (rotate every lesson)</h3><ul>${E.ROLES.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+    <h3>Everyone in the Arena</h3><ul>${E.INCLUSION.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+    <div class="grid2"><div><h3>Progress levels</h3><table>${E.LEVELS.map(l => `<tr><td><b>${l[0]}</b></td><td>${esc(l[1])}</td></tr>`).join("")}</table></div>
+    <div><h3>Interest levels</h3><table>${E.INTEREST.map(l => `<tr><td><b>${l[0]}</b></td><td>${esc(l[1])}</td></tr>`).join("")}</table></div></div>
+    <h3>Switches</h3><p class="small">The super admin opens each grade and unit in the Staff dashboard → 🔀 Switches → Esports electives. Closed units show only their title.</p></div>`;
+}
+
+/* ---------- Interest & Progress tracker (saved on this computer, with backup file) ---------- */
+const TK = "esp_tracker_v1";
+let TR = (() => { try { return JSON.parse(localStorage.getItem(TK)) || { classes:{} }; } catch(e){ return { classes:{} }; } })();
+let TC = null;
+function saveTR(){ TR.at = Date.now(); try { localStorage.setItem(TK, JSON.stringify(TR)); const m = $("trMsg"); if (m) m.textContent = "✓ Saved on this computer " + new Date().toLocaleTimeString("en-GB", { hour:"2-digit", minute:"2-digit" }) + ". Download a backup now and then."; } catch(e){ alert("Couldn't save on this computer. Download a backup now."); } }
+function trackView(){
+  const names = Object.keys(TR.classes).sort();
+  if (!TC || !TR.classes[TC]) TC = names[0] || null;
+  let h = `<div class="card"><h2>📈 Interest & Progress tracker</h2><p class="small muted">No grades. For each unit choose a Progress level and an Interest level, and add a short note. Everything saves on this computer as you type; use <b>Download backup</b> to keep a copy (and <b>Restore</b> on another computer).</p>
+    <div class="row noprint"><select id="trSel">${names.map(n => `<option${n === TC ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <button class="btn" id="trNew">+ New class</button><button class="btn ghost" id="trBak">⬇ Download backup</button><label class="btn ghost" style="display:inline-block">⬆ Restore<input type="file" id="trRes" accept=".json" class="hidden"></label><button class="btn ghost" onclick="window.print()">🖨 Print / PDF</button></div><div class="small muted" id="trMsg"></div></div>`;
+  if (TC){ const c = TR.classes[TC], g = c.grade, C = E.COURSES[g];
+    h += `<div class="card"><h2>${esc(TC)} <span class="badge">Grade ${esc(g)}</span></h2>
+      <div class="noprint"><textarea id="trNames" rows="3" placeholder="Paste student names, one per line, then press Add students"></textarea><div class="row" style="margin-top:6px"><button class="btn" id="trAdd">Add students</button><button class="btn ghost" id="trDel">Delete this class</button></div></div>
+      <div style="overflow-x:auto;margin-top:10px"><table><tr><th>Student</th>${C.units.map(u => `<th>Unit ${u.n}: ${esc(u.name.split(":")[0])}</th>`).join("")}</tr>
+      ${c.students.map((st, si) => `<tr><td><b>${esc(st.name)}</b><button class="noprint" data-rm="${si}" title="Remove" style="margin-left:6px;border:0;background:none;cursor:pointer">✕</button></td>${C.units.map(u => { const r = (st.u && st.u[u.n]) || {};
+        return `<td><select data-si="${si}" data-u="${u.n}" data-f="p"><option value="">Progress…</option>${E.LEVELS.map(l => `<option${r.p === l[0] ? " selected" : ""}>${l[0]}</option>`).join("")}</select>
+          <select data-si="${si}" data-u="${u.n}" data-f="i"><option value="">Interest…</option>${E.INTEREST.map(l => `<option${r.i === l[0] ? " selected" : ""}>${l[0]}</option>`).join("")}</select>
+          <textarea rows="2" data-si="${si}" data-u="${u.n}" data-f="n" placeholder="Note">${esc(r.n || "")}</textarea></td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="4" class="muted">No students yet: paste names above.</td></tr>`}
+      </table></div></div>`; }
+  $("view").innerHTML = h;
+  $("trSel") && ($("trSel").onchange = e => { TC = e.target.value; trackView(); });
+  $("trNew").onclick = () => { const n = (prompt("Class name (e.g. 7B Esports)") || "").trim(); if (!n) return; const g = (prompt("Grade: 6, 7 or 8") || "").trim(); if (!["6","7","8"].includes(g)) return alert("Please type 6, 7 or 8.");
+    if (TR.classes[n]) return alert("That class already exists."); TR.classes[n] = { grade:g, students:[] }; TC = n; saveTR(); trackView(); };
+  $("trBak").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(TR, null, 1)], { type:"application/json" })); a.download = "Esports tracker backup " + new Date().toISOString().slice(0, 10) + ".json"; a.click(); };
+  $("trRes").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const d = JSON.parse(t); if (!d || !d.classes) throw 0;
+    Object.keys(d.classes).forEach(k => { if (!TR.classes[k] || confirm("Replace class " + k + " with the backup copy?")) TR.classes[k] = d.classes[k]; }); saveTR(); trackView(); } catch(x){ alert("That file isn't an Esports tracker backup."); } }); };
+  if (!TC) return;
+  const c = TR.classes[TC];
+  $("trAdd").onclick = () => { const list = $("trNames").value.split(/\n|,/).map(x => x.trim()).filter(Boolean); list.forEach(n => { if (!c.students.some(s => s.name.toLowerCase() === n.toLowerCase())) c.students.push({ name:n, u:{} }); });
+    c.students.sort((a, b) => a.name.localeCompare(b.name)); saveTR(); trackView(); };
+  $("trDel").onclick = () => { if (!confirm("Delete the class " + TC + " and all its notes from this computer? Download a backup first if you might need it.")) return; delete TR.classes[TC]; TC = null; saveTR(); trackView(); };
+  $("view").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { const st = c.students[+b.dataset.rm]; if (confirm("Remove " + st.name + "?")){ c.students.splice(+b.dataset.rm, 1); saveTR(); trackView(); } });
+  $("view").querySelectorAll("[data-f]").forEach(el => { const upd = () => { const st = c.students[+el.dataset.si]; st.u = st.u || {}; const r = st.u[el.dataset.u] = st.u[el.dataset.u] || {}; r[el.dataset.f] = el.value; saveTR(); };
+    el.onchange = upd; if (el.tagName === "TEXTAREA") el.oninput = upd; });
+}
+
+render();
+loadSwitches().then(render);
+})();
+</script>
+</body>
+</html>
