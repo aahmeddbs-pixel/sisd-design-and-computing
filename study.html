@@ -8,6 +8,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
+<script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
 <script src="sdc.js?v=20261130fast"></script>
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
@@ -191,7 +192,7 @@ const GEN = window.STUDY_GEN || { make(){ return null; }, has(){ return false; }
 const G = window.SDC ? SDC.gate() : null;
 const FAM = window.SP_FAMILY || null;   // signed in with the family login on Study Plus UK
 const WHO = FAM ? { name: "Mahaira20 · " + FAM.name, email: "" } : G && (G.acct || G.who);
-if (!window.SDC || !WHO || (!FAM && !SDC.studyPlusOK(WHO))){ try { sessionStorage.setItem("sdc_msg", JSON.stringify({ msg:"Choose your course to sign in.", kind:"warn" })); } catch(e){} location.replace(window.SDC ? SDC.PORTAL : "./"); return; }
+if (!window.SDC || !WHO || (!FAM && !SDC.studyPlusOK(WHO))){ try { sessionStorage.setItem("sdc_msg", JSON.stringify({ msg: sessionStorage.getItem("sp_goto") ? "Sign in to your course, then open Study Plus: your planner topic will open by itself." : "Choose your course to sign in.", kind:"warn" })); } catch(e){} location.replace(window.SDC ? SDC.PORTAL : "./"); return; }
 const ACCT = Object.assign({ course:"study" }, (!FAM && G && G.acct) || {}, { name: WHO.name || "", email: WHO.email || "" });
 const FIRST = String((FAM ? FAM.name : ACCT.name) || "").split(/\s+/)[0] || "there";
 $("whoLine").textContent = ACCT.name || ACCT.email;
@@ -1007,6 +1008,10 @@ function toast(m){ const d = document.createElement("div"); d.className = "toast
 paintSwitcher();
 try { SDC.log("studyopen", ACCT, {}); } catch(e){}
 render();
+/* opened from the family planner: go straight to that topic */
+setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto"); } catch(e){}
+  if (!g) return; const [gs, gt] = g.split("/"); try { sessionStorage.removeItem("sp_goto"); } catch(e){}
+  try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 let READY = false;
 (async function boot(){
   let pulled = 0;
