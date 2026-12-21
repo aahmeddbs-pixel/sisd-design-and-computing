@@ -329,7 +329,29 @@ function resolve(s, t, ref){
    mode 2: also, if the answer is a phrase or sentence, the student writes it in their own words and it is checked for the key ideas. */
 const STOP = new Set("a an the of to in on at for by with and or but is are was were be been it its this that these those as from into than then so such their there they he she his her him we our you your i me my do does did can could will would should may might has have had which who what when where why how also very more most much many some any each other about over under up down out off just".split(" "));
 const stem = w => w.length > 5 ? w.slice(0, w.length > 8 ? 6 : 5) : w;
-const keyWords = t => [...new Set(strip(String(t || "").toLowerCase()).replace(/\([^)]*\)/g, " ").match(/[a-z0-9]+/g) || [])].filter(w => !STOP.has(w) && (w.length > 2 || /\d/.test(w))).map(stem);
+/* answers in the student's own words: words with the same meaning count as the same key idea (21 Dec 2026) */
+const SYN = {}; ("increase increases increased increasing rise rises rising rose risen grow grows growing grew gain gains higher bigger larger|decrease decreases decreased decreasing reduce reduces reduced reducing fall falls falling fell drop drops dropped dropping decline declines lower lowers lowered smaller shrink shrinks shrank fewer"
+ + "|big large huge giant enormous massive|small little tiny|fast quick quickly rapid rapidly speedy faster quicker|slow slowly slower|hot warm warmer hotter heated heating|cold cool cooler colder cooled cooling chilly"
+ + "|make makes made making produce produces produced producing create creates created creating generate generates generated|use uses used using utilise utilises utilize utilizes|change changes changed changing alter alters altered"
+ + "|same equal identical alike balanced|different differ differs unlike|start starts started starting begin begins began beginning|end ends ended finish finishes finished stop stops stopped"
+ + "|move moves moved moving travel travels travelled traveled travelling traveling|push pushes pushed|pull pulls pulled|show shows showed shown demonstrate demonstrates display displays|help helps helped support supports aid aids"
+ + "|kill kills killed destroy destroys destroyed|important significant crucial vital essential|happy glad joyful cheerful pleased|sad unhappy upset miserable sorrowful|angry cross furious annoyed|scared afraid frightened fearful terrified|brave courageous bold fearless"
+ + "|correct right accurate|wrong incorrect inaccurate|build builds built construct constructs constructed|join joins joined connect connects connected combine combines combined link links linked"
+ + "|split splits divide divides divided separate separates separated|stay stays stayed remain remains remained|give gives gave provide provides provided supply supplies supplied|need needs needed require requires required"
+ + "|eat eats ate consume consumes consumed|buy buys bought purchase purchases purchased|trade trades traded trading exchange exchanges exchanged|country countries nation nations|money cash currency|rich wealthy|clever smart intelligent"
+ + "|danger dangerous risk risky unsafe|safe safety secure|area region zone|people humans persons|kid kids children child|look looks looked see sees saw watch watches observe observes|say says said state states stated|think thinks thought believe believes believed"
+ + "|trend trends pattern patterns|heat warmth|light lighter|heavy heavier|strong stronger|weak weaker|hard harder difficult|easy easier simple").split("|").forEach(g => { const w = g.split(" "); w.forEach(x => { if (!SYN[x]) SYN[x] = w[0]; }); });
+const SYN_PHRASE = [[/\b(go|goes|went|gone|going|gets?|got) (up|higher|bigger)\b/g, "increase"], [/\b(go|goes|went|gone|going|gets?|got) (down|lower|smaller)\b/g, "decrease"], [/\b(speeds?|sped) (it |them )?up\b/g, "faster"], [/\b(slows?|slowed) (it |them )?down\b/g, "slower"], [/\b(a lot of|lots of)\b/g, "many"], [/\bbreaks? down\b|\bbroke down\b/g, "split"], [/\bturns? into\b|\bturned into\b/g, "change"]];
+const synText = t => SYN_PHRASE.reduce((a, [r, v]) => a.replace(r, v), t);
+const keyWords = t => [...new Set(synText(strip(String(t || "").toLowerCase())).replace(/\([^)]*\)/g, " ").match(/[a-z0-9]+/g) || [])].filter(w => !STOP.has(w) && (w.length > 2 || /\d/.test(w))).map(w => SYN[w] || w).map(stem);
+/* the same key ideas in other words: accepted (a "not" in one but not the other is never the same meaning) */
+const NEG = /\b(not|no|never|cannot|can't|cant|isn't|isnt|doesn't|doesnt|don't|dont|won't|wont|without|nothing|none)\b/;
+function sameMeaning(accepted, given){
+  const g = String(given || "").toLowerCase(), G = new Set(keyWords(g)); if (!G.size) return false;
+  return accepted.some(x => { const K = [...new Set(keyWords(x))]; if (!K.length || NEG.test(String(x).toLowerCase()) !== NEG.test(g)) return false;
+    if (G.size > K.length * 3 + 4) return false;   // a long list of words is not an answer
+    const hit = K.filter(w => G.has(w)).length; return hit >= (K.length <= 2 ? K.length : Math.ceil(K.length * 0.6)); });
+}
 function typify(b, mode){
   if (!b || b.k !== "mcq" || !b.o || b.a == null) return b;
   const ans = String(b.o[b.a]), core = ans.replace(/\s*\([^)]*\)/g, "").trim();
@@ -473,6 +495,7 @@ function mark(task, given){
     if (acc.map(strip).indexOf(strip(g)) >= 0) return { ok:true, accent:true };
     if (task.open){ const M = openMark(task, given); return { ok: M.ok, part: M.part, open:true, blank: g === "" }; }
     if (task.typed && g){ const G = strip(g).replace(/^(the|a|an) /, ""); if (acc.some(x => { const A = strip(x).replace(/^(the|a|an) /, ""); return A.length >= 5 && lev(A, G) <= (A.length >= 9 ? 2 : 1); })) return { ok:true, typo:true }; }
+    if (g && VIEW && !["french","arabic"].includes(VIEW.s) && sameMeaning(task.a, given)) return { ok:true, meaning:true };
     return { ok:false, blank: g === "" };
   }
   return { ok:false };
@@ -739,7 +762,7 @@ function check(s, t, r, i, task, isRetry, list, pos){
   const m = mark(task, pick);
   if (task.k === "num" && m.bad) return toast("Type a number, for example 12, -3.5 or twelve");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
-  const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
+  const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, meaning: !!m.meaning, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
   if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for past papers (you have " + PPR.wallet(DB).pts + ")");
   if (isRetry){ o.retry = o.retry || {}; o.retry[i] = rec; } else { o.ans[i] = rec; o.i = i; }
   save(); showAfter(s, t, r, i, task, rec, isRetry, list, pos); explain(task, rec, S[s].rtl);
@@ -749,7 +772,7 @@ function showAfter(s, t, r, i, task, rec, isRetry, list, pos){
   $("answerBox").querySelectorAll(".opt").forEach(b => { b.disabled = true; const v = task.k === "tf" ? b.dataset.o === "t" : +b.dataset.o; if (v === task.a) b.classList.add("right"); else if (v === rec.g) b.classList.add("wrong"); });
   const inp = $("inp"); if (inp){ inp.value = rec.g; inp.disabled = true; inp.classList.add(rec.ok ? "right" : "wrong"); }
   const rate = rec.rate || 0;
-  $("after").innerHTML = `<div class="verdict ${rec.ok ? "ok" : "bad"}">${rec.sol ? "📖 Solution shown. The answer is: <span dir='auto'>" + esc(rightText(task)) + "</span>" : rec.ok ? "✓ Correct!" + (rec.h ? " (with " + rec.h + " hint" + (rec.h > 1 ? "s" : "") + ")" : "") + (rec.accent ? " Watch the accent: " + esc(rightText(task)) : "") + (rec.typo ? " Check the spelling: " + esc(rightText(task)) : "") + (task.open ? " Compare with the model answer: <span dir='auto'>" + esc(rightText(task)) + "</span>" : "") : task.open ? (rec.part ? "◐ Nearly: you have some of the key ideas. " : "✗ Not quite. ") + "Model answer: <span dir='auto'>" + esc(rightText(task)) + "</span>" : "✗ Not quite. The answer is: <span dir='auto'>" + esc(rightText(task)) + "</span>"} <button class="btn sm ghost" id="whyBtn" style="margin-left:8px">💡 Why?</button></div>
+  $("after").innerHTML = `<div class="verdict ${rec.ok ? "ok" : "bad"}">${rec.sol ? "📖 Solution shown. The answer is: <span dir='auto'>" + esc(rightText(task)) + "</span>" : rec.ok ? "✓ Correct!" + (rec.h ? " (with " + rec.h + " hint" + (rec.h > 1 ? "s" : "") + ")" : "") + (rec.accent ? " Watch the accent: " + esc(rightText(task)) : "") + (rec.typo ? " Check the spelling: " + esc(rightText(task)) : "") + (rec.meaning ? " Accepted: same meaning. The answer we expected: " + esc(rightText(task)) : "") + (task.open ? " Compare with the model answer: <span dir='auto'>" + esc(rightText(task)) + "</span>" : "") : task.open ? (rec.part ? "◐ Nearly: you have some of the key ideas. " : "✗ Not quite. ") + "Model answer: <span dir='auto'>" + esc(rightText(task)) + "</span>" : "✗ Not quite. The answer is: <span dir='auto'>" + esc(rightText(task)) + "</span>"} <button class="btn sm ghost" id="whyBtn" style="margin-left:8px">💡 Why?</button></div>
     <div style="margin-top:12px"><b>Rate your answer</b> <span class="muted small">How well do you understand this now?</span>
       <div class="rate" style="margin-top:8px"><button data-r="1" aria-pressed="${rate === 1}">😀 I've got it</button><button data-r="2" aria-pressed="${rate === 2}">🤔 Partly</button><button data-r="3" aria-pressed="${rate === 3}">😟 I need help</button></div></div>`;
   $("whyBtn").onclick = () => explain(task, rec, S[s].rtl);
@@ -1127,9 +1150,9 @@ function ppAuto(point, ans){
   const quotes = [...point.matchAll(/['‘“"«]([^'’”"»]{1,60})['’”"»]/g)].map(m => m[1]).filter(q => q.trim().length > 0);
   if (quotes.length){ const anyOf = /['’”"»]\s+or\s+['‘“"«]/i.test(point); return quotes[anyOf ? "some" : "every"](q => { const n = ppNorm(q).replace(/\s*\+\s*.*$/, "").trim(); if (!n) return true; const num = toNum(n); if (num != null && /^[\d.,\/-]+$/.test(n)) return ppAuto("#" + n, ans) || A.includes(n);
     return A.replace(/\s+/g, " ").includes(n.replace(/\s+/g, " ")) || (n.split(" ").length > 1 && n.split(" ").filter(w => w.length > 2).every(w => A.includes(w))); }); }
-  const keys = ppWords(point.replace(/^a correct reason:\s*/i, "")).filter(w => w.length > 2 && !PP_STOP.has(w));
+  const keys = ppWords(synText(ppNorm(point.replace(/^a correct reason:\s*/i, "")))).filter(w => w.length > 2 && !PP_STOP.has(w)).map(w => SYN[w] || w);
   if (!keys.length) return A.trim().length > 3;
-  const aw = ppWords(ans), stem = w => w.slice(0, Math.max(4, Math.min(6, w.length - 1)));
+  const aw = ppWords(synText(ppNorm(ans))).map(w => SYN[w] || w), stem = w => w.slice(0, Math.max(4, Math.min(6, w.length - 1)));
   const hit = keys.filter(k => /^\d/.test(k) ? A.includes(k) : aw.some(w => w.startsWith(stem(k)) || k.startsWith(w.slice(0, Math.max(4, w.length - 2))) && w.length > 3)).length;
   return hit / keys.length >= (/^a correct reason:/i.test(point) ? 0.4 : keys.length > 4 ? 0.5 : 0.6);
 }
