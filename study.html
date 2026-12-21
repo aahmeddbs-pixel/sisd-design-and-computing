@@ -210,7 +210,10 @@ const touchSess = () => { try { sessionStorage.setItem(SESS_KEY, JSON.stringify(
 /* ---------- saved progress: on this device, and a private locked copy online so it follows the student to any computer ---------- */
 const KEY = "sdc_study_" + (SDC.keyOf ? SDC.keyOf(ACCT.email, ACCT.name) : (ACCT.email || ACCT.name)).replace(/[^\w:@.-]/g, "_");
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } })();
-DB.topics = DB.topics || {}; DB.reports = DB.reports || [];
+DB.topics = DB.topics || {}; DB.reports = DB.reports || []; DB.pilot = DB.pilot || [];
+/* time on Junior Pilot Academy (Mikaeel's own login there) counts towards the total work time: picked up from this device */
+function pilotIn(list){ let n = 0; (list || []).forEach(x => { if (!x || !x.at) return; const a = DB.pilot.find(y => y.at === x.at); if (!a){ DB.pilot.push({ at:x.at, ms:+x.ms || 0, what:String(x.what || "").slice(0, 80) }); n++; } else if ((+x.ms || 0) > a.ms){ a.ms = +x.ms; a.what = String(x.what || a.what).slice(0, 80); n++; } }); DB.pilot.sort((a, b) => a.at - b.at); while (DB.pilot.length > 400) DB.pilot.shift(); return n; }
+const pilotMs = () => DB.pilot.reduce((a, x) => a + (x.ms || 0), 0);
 const SNAP = {};   // last saved copy of each topic, to know which topics changed (each topic carries its own "u" = last changed)
 const isEmpty = o => !o.read && !o.ms && !Object.keys(o.ans || {}).length && !(o.rounds && o.rounds.length) && !o.lp;
 function topicJSON(o){ const u = o.u; delete o.u; const j = JSON.stringify(o); if (u != null) o.u = u; return j; }
@@ -269,7 +272,7 @@ const Cloud = (() => {
     if ((DB.updatedAt || 0) <= C.pushedAt) { show(navigator.onLine === false ? "offline" : "saved"); return; }
     const at = DB.updatedAt;
     C.busy = (async () => { try { show("saving");
-      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60) }));
+      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot }));
       const ver = String(Date.now()), parts = []; for (let i = 0; i < text.length; i += 30000) parts.push(text.slice(i, i + 30000));
       parts.forEach((p, i) => SDC.sendRow("Y", C.ids[0].id, ["s1", ver, i, parts.length, p].join(".")));
       try { SDC.flush(); } catch(e){}
@@ -290,6 +293,7 @@ function mergeIn(R){
   const have = new Set(DB.reports.map(r => r.at + "|" + r.tid + "|" + (r.round || 1)));
   (R.reports || []).forEach(r => { const k = r.at + "|" + r.tid + "|" + (r.round || 1); if (!have.has(k)){ have.add(k); DB.reports.push(r); } });
   DB.reports.sort((a, b) => a.at - b.at); while (DB.reports.length > 300) DB.reports.shift();
+  pilotIn(R.pilot);
   DB.updatedAt = Math.max(DB.updatedAt || 0, R.updatedAt || 0);
   if (n) Object.keys(TC).forEach(k => delete TC[k]);
   return n;
@@ -535,7 +539,8 @@ function totals(){
     ms += topicMs(s, t); if (st.done) done++;
     for (let r = 1; r <= runsOf(s, t); r++){ const X = run(s, t, r); if (X.o.done){ sets++; sc += runScore(s, t, r).score; n++; } }
     const X = run(s, t); if (X.r > 1 && !X.o.done && !Object.keys(X.o.ans).length) waiting.push({ s, t, r:X.r }); });
-  return { ms, done, sets, avg: n ? Math.round(sc / n) : 0, waiting };
+  const pilot = pilotMs(); ms += pilot;
+  return { ms, pilot, done, sets, avg: n ? Math.round(sc / n) : 0, waiting };
 }
 
 /* ---------- views ---------- */
@@ -567,7 +572,7 @@ function renderHome(){
   <section class="hero">
     <div><div class="eyebrow" style="color:#FFB3BC">Your personal space</div><h1>Hi ${esc(FIRST)}, what will you work on?</h1>
       <p>${FAM ? `Switch to <b>Study Plus UK</b> at any time, or practise` : `Choose Computer Science or Design to carry on with your courses, or pick <b>Other subjects</b> to practise`} MYP 2 Maths, English, Science, Individuals and Societies, Islamic Education, French and Arabic.</p></div>
-    <div class="stats"><div class="stat"><b>${fmt(T.ms)}</b><span>Work time</span></div><div class="stat"><b>${T.done}</b><span>Topics done</span></div><div class="stat"><b>${T.sets}</b><span>Sets done</span></div></div>
+    <div class="stats"><div class="stat"><b>${fmt(T.ms)}</b><span>Work time${T.pilot ? " (incl. " + fmt(T.pilot) + " Pilot Academy)" : ""}</span></div><div class="stat"><b>${T.done}</b><span>Topics done</span></div><div class="stat"><b>${T.sets}</b><span>Sets done</span></div></div>
   </section>
   ${T.waiting.length ? `<div class="card newsets" style="margin-top:14px"><div class="row" style="justify-content:space-between"><div><h2>✦ ${T.waiting.length} new challenge set${T.waiting.length > 1 ? "s are" : " is"} ready</h2>
     <p class="muted small" style="margin-top:2px">New questions on topics you've finished, set at the right level for you. Your earlier sets are saved and you can review them any time.</p></div></div>
@@ -1033,6 +1038,11 @@ function toast(m){ const d = document.createElement("div"); d.className = "toast
 /* ---------- start: show this computer's copy straight away, then bring in the online copy and set up new sets ---------- */
 paintSwitcher();
 try { SDC.log("studyopen", ACCT, {}); } catch(e){}
+/* bring in time spent on Junior Pilot Academy (handed over on this device) */
+function pilotPick(){ if (FAM) return; let box = null; try { box = JSON.parse(localStorage.getItem("sp_pilot_inbox") || "null"); } catch(e){}
+  if (!box) return; const n = pilotIn(Object.values(box)); try { localStorage.removeItem("sp_pilot_inbox"); } catch(e){}
+  if (n){ save(); if (VIEW && VIEW.v === "home") render(); } }
+pilotPick(); setInterval(pilotPick, 60000); document.addEventListener("visibilitychange", () => { if (!document.hidden) pilotPick(); });
 render();
 /* opened from the family planner: go straight to that topic */
 setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto"); } catch(e){}
