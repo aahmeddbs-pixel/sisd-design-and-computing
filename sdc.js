@@ -238,9 +238,13 @@ async function rows(kind, id, limit){
    26 Nov 2026: sheets are now replaced automatically before they fill up (sync-rotator.gs, a 30-minute timer in
    sisd.design.computing1@gmail.com). Every sync spreadsheet from Sync 3 on has a "Directory" tab listing all the sync
    sheets, newest last; a full sheet's Directory points on to the next one. Each page follows that list from the newest
-   sheet it knows, remembers it on this computer, and checks again every 30 minutes. The same list is used by
+   sheet it knows, remembers it on this computer, and checks again every 10 minutes. The same list is used by
    Python Pathways (pp-sync.js) and the Design course. Older sheets are always still read. */
-const DIR_KEY = "sdc_syncdir_v1", DIR_MIN = 30;
+const DIR_KEY = "sdc_syncdir_v1", DIR_MIN = 10;
+/* 22 Dec 2026: a computer opening the site for the first time started at Sync 3 and gave up after 8 steps, at Sync 11,
+   so work saved in Sync 12 and 13 never showed there (and it saved its own work into Sync 11). It now starts from the
+   newest sheet known here, and follows the list to its end however long it gets. "full" marks a list followed to the end. */
+const DIR_START = "1zzV9k6OZLsyAf0ITa-jKxprcTEQET_dWR8IKrfEqb1g";   // SDC Sync 13 (21 Dec 2026): only a head start
 const DIR_BASE = [SYNC].concat(SYNC_OLD).map(s => ({ id:s.id, gid:s.gid, action:s.action || "", entry:s.entry || "" }));
 function dirCached(){
   try { const d = JSON.parse(localStorage.getItem(DIR_KEY) || "null"); return d && Array.isArray(d.list) && d.list.length && d.list[0].action ? d : null; } catch(e){ return null; }
@@ -268,21 +272,31 @@ function dirApply(list){
 let DIR_P = null;
 async function dirRefresh(force){
   if (offline()) return;
-  const c = dirCached(); if (!force && c && Date.now() - (c.at || 0) < DIR_MIN * 60000) return;
+  const c = dirCached(); if (!force && c && c.full && Date.now() - (c.at || 0) < DIR_MIN * 60000) return;
   if (DIR_P) return DIR_P;
   DIR_P = (async () => {
-    let id = (c && c.list[0].id) || SYNC.id, list = null;
-    for (let hop = 0; hop < 8; hop++){                                                  // follow "current" from sheet to sheet
-      let r; try { r = await gviz("select *", "Directory", { id, gid:"" }); } catch(e){ break; }
-      const l = dirParse(r); if (!l) break;
-      list = l; if (l[0].id === id) break; id = l[0].id;
+    const starts = [c && c.list.some(x => x.id === DIR_START) ? c.list[0].id : DIR_START, SYNC.id, DIR_BASE[0].id];
+    let list = null, full = false;
+    for (const start of starts.filter((x, i) => x && starts.indexOf(x) === i)){
+      let id = start; const been = new Set();
+      while (!been.has(id) && been.size < 500){                                          // follow "current" from sheet to sheet, to the end
+        been.add(id);
+        const ask = () => gviz("select *", "Directory", { id, gid:"" });
+        let r; try { r = await ask().catch(ask); } catch(e){ break; }
+        const l = dirParse(r); if (!l) break;
+        if (!list || l.length >= list.length) list = l;
+        if (l[0].id === id){ full = true; break; } id = l[0].id;
+      }
+      if (full) break;
     }
-    if (!list) return;
-    try { localStorage.setItem(DIR_KEY, JSON.stringify({ at:Date.now(), list })); } catch(e){}
+    if (!list || (c && c.list.length > list.length)) return;
+    try { localStorage.setItem(DIR_KEY, JSON.stringify({ at:Date.now(), list, full })); } catch(e){}
     dirApply(list);
   })();
   try { return await DIR_P; } finally { DIR_P = null; }
 }
+/* wait (a few seconds at most) until this computer knows the newest sheet: called before a student's work is looked up */
+async function dirReady(ms){ try { await Promise.race([dirRefresh(), new Promise(r => setTimeout(r, ms || 15000))]); } catch(e){} }
 dirApply(dirCached() && dirCached().list);
 dirRefresh(); setInterval(() => dirRefresh(true), DIR_MIN * 60000);
 /* a row queued for an older sync form (before this page knew about the newer sheet) goes to the current form instead */
@@ -1795,7 +1809,7 @@ const watch = (() => {
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
 return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
-  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
+  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
 /* ---------- Readable everywhere: light mode, dark mode, any screen ----------
