@@ -34,13 +34,13 @@
  function stats(){
   const v=verdict();
   const sc=S.qn?Math.round((S.right||0)/S.qn*100):null;
-  return `${S.who} · ${S.pb}${S.what?' · '+S.what:''}\nScore: ${sc==null?'no questions answered':sc+'% ('+(S.right||0)+' / '+S.qn+' right)'}\nQuestions completed: ${S.qn||0}${S.pq?' (target '+S.pq+' points, got '+Math.round((S.pts||0)*10)/10+')':''}\nActive on the task: ${dur(S.active)} (needed ${Math.round(minMs()/60000)}–${S.ps} min)\nOff screen: ${S.away.length}× (${dur(awayTot())})${S.away.length?' · longest '+dur(Math.max(...S.away.map(x=>x.ms))):''}\nNot engaging (no activity 2+ min): ${S.idle.length}× (${dur(idleTot())})`+(v.disengaged?`\n⚠ Long disengagement: counted as not completed`:'');
+  return `${S.who} · ${S.pb}${S.what?' · '+S.what:''}\nScore: ${sc==null?'no questions answered':sc+'% ('+(S.right||0)+' / '+S.qn+' right)'}\nQuestions completed: ${S.qn||0}${S.pq?' (target '+S.pq+')':''}\nActive on the task: ${dur(S.active)} (needed ${Math.round(minMs()/60000)}–${S.ps} min)\nOff screen: ${S.away.length}× (${dur(awayTot())})${S.away.length?' · longest '+dur(Math.max(...S.away.map(x=>x.ms))):''}\nNot engaging (no activity 2+ min): ${S.idle.length}× (${dur(idleTot())})`+(v.disengaged?`\n⚠ Long disengagement: counted as not completed`:'');
  }
  function ui(){
   if(!bar){bar=document.createElement('div');bar.id='psessBar';bar.style.cssText='position:fixed;left:10px;bottom:10px;z-index:99999;background:#1B2D4E;color:#fff;font:bold 13px Arial,sans-serif;padding:9px 13px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:calc(100vw - 20px)';document.body.appendChild(bar);}
   const left=plannedMs()-(now()-S.t0);
   const g=gate();
-  bar.textContent=S.ended?(S.ended==='done'?'✅ Session complete':'⛔ Session incomplete'):`⏱ ${S.pb}: active ${clock(S.active)} of ${Math.round(minMs()/60000)}–${S.ps} min${S.pq?' · questions '+Math.round((S.pts||0)*10)/10+' / '+S.pq+' points':''}${S.away.length?' · left screen '+S.away.length+'×':''}${g.ok?' · you can hand in ✓':''}`;
+  bar.textContent=S.ended?(S.ended==='done'?'✅ Session complete':'⛔ Session incomplete'):`⏱ ${S.pb}: active ${clock(S.active)} of ${Math.round(minMs()/60000)}–${S.ps} min${S.pq?' · questions '+Math.round(S.pts||0)+' / '+S.pq:''}${S.away.length?' · left screen '+S.away.length+'×':''}${g.ok?' · you can hand in ✓':''}`;
   bar.style.background=S.ended==='inc'?'#C0283A':S.ended?'#1E8A55':'#1B2D4E';
  }
  function modal(title,body,col){
@@ -86,6 +86,7 @@
   active(){return !!S&&!S.ended;},
   kind(){return S&&S.pc;},
   gate(){return S?gate():{ok:true};},
+  score(){return S&&S.qn?Math.round((S.right||0)/S.qn*100):0;},
   notice(t,b,c){modal(t,b,c||'#1B2D4E');},
   // a piece of work handed in: adds its questions (pts: weighted by difficulty); returns true when the whole session is complete
   work(o){if(!S||S.ended)return true;S.qn=(S.qn||0)+(+o.qn||0);S.right=(S.right||0)+(+o.right||0);S.pts=(S.pts||0)+(+o.pts||(+o.qn||0));save();ui();

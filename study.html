@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
-<script src="planner-session.js?v=20261222a"></script>
+<script src="planner-session.js?v=20261222b"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
 <script src="sdc.js?v=20261222sync"></script>
 <script src="study/lang.js?v=20261117fr"></script>
@@ -210,7 +210,7 @@ const touchSess = () => { try { sessionStorage.setItem(SESS_KEY, JSON.stringify(
 /* ---------- saved progress: on this device, and a private locked copy online so it follows the student to any computer ---------- */
 const KEY = "sdc_study_" + (SDC.keyOf ? SDC.keyOf(ACCT.email, ACCT.name) : (ACCT.email || ACCT.name)).replace(/[^\w:@.-]/g, "_");
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } })();
-DB.topics = DB.topics || {}; DB.reports = DB.reports || []; DB.pilot = DB.pilot || [];
+DB.topics = DB.topics || {}; DB.reports = DB.reports || []; DB.pilot = DB.pilot || []; DB.reassess = DB.reassess || {};   // subject → topic scored under 70%: assessed again next time
 /* time on Junior Pilot Academy (Mikaeel's own login there) counts towards the total work time: picked up from this device */
 function pilotIn(list){ let n = 0; (list || []).forEach(x => { if (!x || !x.at) return; const a = DB.pilot.find(y => y.at === x.at); if (!a){ DB.pilot.push({ at:x.at, ms:+x.ms || 0, what:String(x.what || "").slice(0, 80) }); n++; } else if ((+x.ms || 0) > a.ms){ a.ms = +x.ms; a.what = String(x.what || a.what).slice(0, 80); n++; } }); DB.pilot.sort((a, b) => a.at - b.at); while (DB.pilot.length > 400) DB.pilot.shift(); return n; }
 const pilotMs = () => DB.pilot.reduce((a, x) => a + (x.ms || 0), 0);
@@ -272,7 +272,7 @@ const Cloud = (() => {
     if ((DB.updatedAt || 0) <= C.pushedAt) { show(navigator.onLine === false ? "offline" : "saved"); return; }
     const at = DB.updatedAt;
     C.busy = (async () => { try { show("saving");
-      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot }));
+      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot, reassess:DB.reassess }));
       const ver = String(Date.now()), parts = []; for (let i = 0; i < text.length; i += 30000) parts.push(text.slice(i, i + 30000));
       parts.forEach((p, i) => SDC.sendRow("Y", C.ids[0].id, ["s1", ver, i, parts.length, p].join(".")));
       try { SDC.flush(); } catch(e){}
@@ -294,6 +294,7 @@ function mergeIn(R){
   (R.reports || []).forEach(r => { const k = r.at + "|" + r.tid + "|" + (r.round || 1); if (!have.has(k)){ have.add(k); DB.reports.push(r); } });
   DB.reports.sort((a, b) => a.at - b.at); while (DB.reports.length > 300) DB.reports.shift();
   pilotIn(R.pilot);
+  if (R.reassess) Object.keys(R.reassess).forEach(k => { const a = DB.reassess[k], b = R.reassess[k]; if (b === null){ if (a && (R.updatedAt || 0) > (a.at || 0)) delete DB.reassess[k]; } else if (!a || (b.at || 0) > (a.at || 0)) DB.reassess[k] = b; });
   DB.updatedAt = Math.max(DB.updatedAt || 0, R.updatedAt || 0);
   if (n) Object.keys(TC).forEach(k => delete TC[k]);
   return n;
@@ -406,7 +407,8 @@ function buildRound(s, t){
   for (let r = 1; r <= runsOf(s, t); r++){ const X = run(s, t, r); X.refs.forEach((ref, i) => { if (ref.s === "p") usedP.add(ref.i); if (ref.s !== "g"){ const k = ref.s + ref.i; lastSeen[k] = r; const a = X.o.ans[i]; if (a) lastOk[k] = !!a.ok; } }); }
   const refs = [];
   /* 1. review: up to two questions they got wrong or weren't sure about last time, asked a different way */
-  A.gaps.slice(0, 2).forEach(i => { const ref = last.refs[i], b = last.tasks[i]; if (!ref || !b) return;
+  A.gaps.slice(0, sc < 70 ? 6 : 2).forEach(i => {   // under 70%: up to six questions on what went wrong, asked a different way
+ const ref = last.refs[i], b = last.tasks[i]; if (!ref || !b) return;
     if (ref.s === "g") refs.push({ s:"g", d: ref.d || b.d || 1, g:(seed + i * 7919) >>> 0, rv:1 });
     else { const base = ((ref.s === "p" ? pool : T.tasks) || [])[ref.i] || b;
       if (base.k === "mcq" && base.o) refs.push({ s:ref.s, i:ref.i, v: R() < .5 ? 1 : 2, j: Math.floor(R() * base.o.length), rv:1 });
@@ -918,13 +920,26 @@ function finishTopic(s, t, r){
   Cloud.push();
   /* a planner session: the set counts towards it; until the minimum active time and questions are reached, a new set follows straight away */
   if (first && window.PSESS && PSESS.active()){
-    const sc = runScore(s, t, X.r), W = { 1:.5, 2:1, 3:4 / 3 }; let pts = 0, qn = 0;
-    X.tasks.forEach((task, i) => { if (o.ans[i]){ qn++; pts += W[Math.max(1, Math.min(3, Math.round(task.d || 1)))] || 1; } });
-    const T = topicOf(s, t), doneAll = PSESS.work({ qn, right: sc.right, pts, what: S[s].name + ": " + T.title + " · " + sc.score + "% this set" });
-    if (!doneAll){ buildRound(s, t); save(); Cloud.push(); openTopic(s, t);
-      setTimeout(() => PSESS.notice("Keep going", "Set handed in: " + sc.score + "%.\nYou can't finish yet: you need " + PSESS.need() + ".\nHere is your next set on " + T.title + "."), 300); return; }
+    const sc = runScore(s, t, X.r), T = topicOf(s, t); let qn = 0; X.tasks.forEach((task, i) => { if (o.ans[i]) qn++; });
+    if (sc.score < 70) DB.reassess[s] = { t, score: sc.score, at: Date.now() };   // gaps to plug: this topic comes back next time
+    const doneAll = PSESS.work({ qn, right: sc.right, pts: qn, what: S[s].name + ": " + T.title + " · " + sc.score + "% this set" });
+    if (doneAll){ const ss = PSESS.score(); if (ss >= 70 && sc.score >= 70 && DB.reassess[s] && DB.reassess[s].t === t){ DB.reassess[s] = null; DB.updatedAt = Date.now(); } save(); }
+    else { buildRound(s, t); save(); Cloud.push(); openTopic(s, t); }
+    setTimeout(() => showErrors(s, t, X.r, sc.score, doneAll ? "" : "You can't hand in yet: you need " + PSESS.need() + ". " + (sc.score < 70 ? "Your next set starts with questions on what went wrong, so read these first." : "Here is your next set on " + T.title + ".")), 300);
+    if (!doneAll) return;
   }
   go({ v:"summary", s, t, r:X.r });
+}
+/* after a hand-in: every mistake with the right answer and how to get it, so the next questions plug the gap */
+function showErrors(s, t, r, score, tail){
+  const X = run(s, t, r), o = X.o, bad = X.tasks.map((task, i) => ({ task, a: o.ans[i] })).filter(z => z.a && !z.a.ok);
+  const list = bad.slice(0, 8).map(z => `<div style="text-align:left;border-top:1px solid #e3e7ef;padding:10px 0"><b>${esc(String(z.task.q).replace(/\n/g, " ").slice(0, 220))}</b><br><span style="color:#C0283A">Your answer: ${esc(String(givenText(z.task, z.a.g)).slice(0, 120))}</span><br><span style="color:#1E8A55">Right answer: ${esc(String(rightText(z.task)).slice(0, 120))}</span><br><span class="small">${esc(String(z.task.x || autoX(z.task)).slice(0, 400))}</span></div>`).join("");
+  if (!bad.length && !tail) return;
+  PSESS.notice(bad.length ? "Learn from your mistakes (" + score + "%)" : "Set handed in: " + score + "%", "", score < 70 ? "#C0283A" : "#1B2D4E");
+  const box = [...document.querySelectorAll("div")].filter(d => d.style && d.style.zIndex === "100000").pop(); if (!box) return;
+  const inner = box.firstElementChild; inner.style.maxHeight = "85vh"; inner.style.overflow = "auto"; inner.style.maxWidth = "560px";
+  const body = inner.children[1]; body.style.whiteSpace = "normal";
+  body.innerHTML = (bad.length ? `<p>${score < 70 ? "Under 70%: read each one carefully. You will get similar questions next, and this topic comes back next time until you score 70%+." : "Check these before you go on."}</p>` + list : "") + (tail ? `<p style="margin-top:10px"><b>${esc(tail)}</b></p>` : "");
 }
 function finishRetry(s, t, r){ const o = run(s, t, r).o; o.retriedAt = Date.now(); save(); report(s, t, true, r); Cloud.push(); go({ v:"summary", s, t, r }); }
 function analysis(s, t, r){
@@ -1058,7 +1073,8 @@ pilotPick(); setInterval(pilotPick, 60000); document.addEventListener("visibilit
 render();
 /* opened from the family planner: go straight to that topic */
 setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto"); } catch(e){}
-  if (!g) return; const [gs, gt] = g.split("/"); try { sessionStorage.removeItem("sp_goto"); } catch(e){}
+  if (!g) return; let [gs, gt] = g.split("/"); try { sessionStorage.removeItem("sp_goto"); } catch(e){}
+  const ra = !FAM && DB.reassess && DB.reassess[gs]; if (ra && ra.t !== gt && topicOf(gs, ra.t)){ gt = ra.t; setTimeout(() => { try { PSESS.notice("Reassess first", "Last time you scored " + ra.score + "% on " + topicOf(gs, ra.t).title + ", so today you go back over it and plug those gaps before moving on.", "#C0283A"); } catch(e){} }, 600); }
   try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 /* a study block from the family planner: track active on-screen engagement for its time */
 try { window.PSESS && PSESS.init({ who: FIRST, ntfy: (window.SP_ALERT || {}).ntfy }); } catch(e){}
