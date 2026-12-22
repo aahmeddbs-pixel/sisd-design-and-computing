@@ -25,6 +25,8 @@
  const idleTot=()=>S.idle.reduce((a,x)=>a+x.ms,0);
  const plannedMs=()=>S.ps*60000,minMs=()=>(S.pm||Math.round(S.ps*25/30))*60000;
  const gate=()=>{const minLeft=Math.max(0,minMs()-S.active),ptsLeft=Math.max(0,Math.ceil((S.pq||0)-(S.pts||0)));return{ok:!minLeft&&!ptsLeft,minLeft,ptsLeft};};
+ const summary=()=>S?{who:S.who,pb:S.pb,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
+ const ended=()=>{if(S.sent)return;S.sent=1;save();try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
   const longIdle=S.idle.some(x=>x.ms>=LONG_IDLE),longAway=S.away.some(x=>x.ms>=LONG_AWAY)||awayTot()>=LONG_AWAY;
   const engagedOk=S.active>=minMs();
@@ -56,6 +58,7 @@
   if(v.complete)modal('⏰ Time is up!','Well done, '+S.who+'. This session is complete.\nActive on the task: '+dur(S.active)+'.','#1E8A55');
   else{modal('⏰ Time is up: incomplete session',(S.doneAt?'You submitted, but you were off the task for too long, so this does not count as completed.':'The task was not finished in the time.')+'\nActive on the task: '+dur(S.active)+' of '+S.ps+' min.','#C0283A');
    push('Incomplete session: '+S.who,stats()+(S.doneAt?'':'\nTask not submitted in time.'));}
+  ended();
  }
  function step(){
   if(!S||S.ended)return;const t=now(),vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
@@ -65,7 +68,7 @@
    if(t-lastAct>IDLE){if(!S.idleAt)S.idleAt=lastAct+IDLE;}
    else{if(S.idleAt)endIdle();S.active+=1000;}
   }
-  if(S.pc==='lesson'&&!S.doneAt&&S.active>=minMs()){S.doneAt=t;S.what='lesson';S.ended='done';save();ui();modal('⏰ Time is up!','Well done, '+S.who+'. You stayed on task for '+dur(S.active)+'.','#1E8A55');push('Session complete: '+S.who,stats());return;}
+  if(S.pc==='lesson'&&!S.doneAt&&S.active>=minMs()){S.doneAt=t;S.what='lesson';S.ended='done';save();ui();modal('⏰ Time is up!','Well done, '+S.who+'. You stayed on task for '+dur(S.active)+'.','#1E8A55');push('Session complete: '+S.who,stats());ended();return;}
   if(S.active>=plannedMs()||t-S.t0>=plannedMs()+1800000)finish();   // most active time reached, or far too long on the clock
   if(S.active%5000===0)save();ui();
  }
@@ -86,6 +89,7 @@
   active(){return !!S&&!S.ended;},
   kind(){return S&&S.pc;},
   gate(){return S?gate():{ok:true};},
+  summary(){return summary();},
   score(){return S&&S.qn?Math.round((S.right||0)/S.qn*100):0;},
   notice(t,b,c){modal(t,b,c||'#1B2D4E');},
   // a piece of work handed in: adds its questions (pts: weighted by difficulty); returns true when the whole session is complete
@@ -93,7 +97,7 @@
    const g=gate();if(!g.ok)return false;endIdle();S.doneAt=now();S.what=String(o.what||'').slice(0,120);S.ended=verdict().complete?'done':'inc';save();ui();
    if(S.ended==='done'){modal('✅ Handed in','Well done, '+S.who+'.\nActive on the task: '+dur(S.active)+' · '+S.qn+' questions.','#1E8A55');push('Submitted: '+S.who,stats());}
    else{modal('⛔ Incomplete session','You were off the task for too long, so this does not count as completed.','#C0283A');push('Incomplete session: '+S.who,stats());}
-   return true;},
+   ended();return true;},
   // what is still needed before the session can be handed in
   need(){if(!S)return'';const g=gate(),m=Math.ceil(g.minLeft/60000);return[m?m+' more minute'+(m>1?'s':'')+' of active work':'',g.ptsLeft?'about '+g.ptsLeft+' more question'+(g.ptsLeft>1?'s':''):''].filter(Boolean).join(' and ');}
  };

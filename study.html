@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
-<script src="planner-session.js?v=20261222b"></script>
+<script src="planner-session.js?v=20261222c"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
 <script src="sdc.js?v=20261222sync"></script>
 <script src="study/lang.js?v=20261117fr"></script>
@@ -967,6 +967,37 @@ window.addEventListener("focus", () => workAwayBack());
 function phoneAlert(d){ const t = (window.SP_ALERT || {}).ntfy; if (!t || FAM) return;
   const body = FIRST + " · " + d.subject + ": " + String(d.topic).split(" · ⏱")[0] + "\nScore: " + d.score + "% (" + d.right + " / " + d.n + " right)\nQuestions completed: " + d.n + "\nActive on the work: " + exactDur((d.secs || 0) * 1000) + "\nScreen changes: " + (d.awayN ? d.awayN + "× (" + exactDur(d.awayMs) + " off screen)" : "none");
   try { fetch("https://ntfy.sh/" + t, { method:"POST", body, headers:{ Title: "Submitted: " + FIRST + " · " + d.subject, Tags:"white_check_mark", Priority:"high" }, keepalive:true }).catch(() => {}); } catch(e){} }
+/* ---------- one report per subject study session: every set in the session is gathered, then one email (and one phone alert) is sent at the end ---------- */
+const AGG_KEY = "sp_sessagg";
+const aggGet = () => { try { return JSON.parse(localStorage.getItem(AGG_KEY) || "null"); } catch(e){ return null; } };
+const aggPut = A => { try { if (A) localStorage.setItem(AGG_KEY, JSON.stringify(A)); else localStorage.removeItem(AGG_KEY); } catch(e){} };
+const planned = () => { try { const q = window.PSESS && PSESS.active() && PSESS.summary(); return q ? "plan|" + q.pd + "|" + q.pb : ""; } catch(e){ return ""; } };
+function aggAdd(d, ms){
+  const sid = planned() || "free|" + d.sid; let A = aggGet();
+  if (A && (A.who !== FIRST || A.id !== sid || Date.now() - A.last > 20 * 60000)) { if (A.who === FIRST) aggSend(A, null); A = null; }
+  if (!A) A = { who: FIRST, id: sid, sid: d.sid, subject: d.subject, strand: d.strand, topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: d.t0 || Date.now(), last: 0, well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0 };
+  const top = String(d.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top);
+  A.sets++; A.right += d.right || 0; A.n += d.n || 0; A.ms += ms || 0; A.awayN += d.awayN || 0; A.awayMs += d.awayMs || 0; A.last = Date.now();
+  A.got += d.got || 0; A.unsure += d.unsure || 0; A.need += d.need || 0; A.hints += d.hints || 0; A.fixed += d.fixed || 0;
+  A.well = A.well.concat(d.well || []).slice(-8); A.improve = A.improve.concat(d.improve || []).slice(-10);
+  aggPut(A);
+}
+function aggSend(A, P){
+  if (!A) return;
+  const score = A.n ? Math.round(A.right / A.n * 100) : 0, act = P ? P.active : A.ms, wall = P ? P.wall : (A.last - A.t0), awN = P ? P.awayN : A.awayN, awMs = P ? P.awayMs : A.awayMs;
+  const res = P ? (P.ended === "done" ? "COMPLETE ✓" : "INCOMPLETE ✗") : "Study Plus session";
+  const line = [res, A.sets + " set" + (A.sets === 1 ? "" : "s") + " handed in", A.n + " questions", "studied " + exactDur(wall) + " in total", "active " + exactDur(act),
+    awN ? "left the screen " + awN + "× (" + exactDur(awMs) + ")" : "no screen switches", P && P.idleN ? "not engaging " + P.idleN + "× (" + exactDur(P.idleMs) + ")" : "",
+    P ? "needed " + Math.round(P.minMs / 60000) + " min active and " + P.pq + " questions" : "", dubai(A.t0, true) + " to " + dubai(Date.now(), false)].filter(Boolean).join(" · ");
+  const d = { subject: A.subject, sid: A.sid, strand: A.strand, topic: "Whole session: " + (A.topics.join(", ") || "nothing handed in") + " · " + line, tid: "session", round: A.sets, level: "", score, right: A.right, n: A.n,
+    mins: Math.max(1, Math.round(act / 60000)), secs: Math.round(act / 1000), effort: Math.min(100, Math.round(act / 60000 / 25 * 100)), focus: wall ? Math.min(100, Math.round(act / wall * 100)) : 100,
+    got: A.got, unsure: A.unsure, need: A.need, retry: false, fixed: A.fixed, well: A.well, improve: A.improve, hints: A.hints, solutions: 0, totalMs: totals().ms, awayN: awN, awayMs: awMs };
+  try { SDC.studyReport(ACCT, d); } catch(e){}
+  if (!P) phoneAlert(d);   // a planner session sends its own phone alert when it ends
+  aggPut(null);
+}
+/* free study (not from the planner) ends after 20 minutes with nothing handed in, or when another subject starts; reported then, or next time */
+function aggSweep(){ const A = aggGet(); if (A && A.who === FIRST && A.id.startsWith("free|") && Date.now() - A.last > 20 * 60000) aggSend(A, null); }
 function report(s, t, isRetry, r){
   const T = topicOf(s, t), X = run(s, t, r), sc = runScore(s, t, X.r), A = analysis(s, t, X.r), o = X.o;
   const fixedNow = isRetry ? Object.values(o.retry || {}).filter(q => q.ok).length : 0;
@@ -978,8 +1009,7 @@ function report(s, t, isRetry, r){
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
   try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
-  try { SDC.studyReport(ACCT, timed); } catch(e){}
-  if (!(window.PSESS && PSESS.active())) phoneAlert(timed);   // in a planner session the alert comes when the whole session is handed in
+  aggAdd(timed, sc.ms);   // one email per subject session, not per set (22 Dec 2026)
 }
 function renderSummary(){
   const s = VIEW.s, t = VIEW.t, SUB = S[s], T = topicOf(s, t), X = run(s, t, VIEW.r), r = X.r, o = X.o, tasks = X.tasks, sc = runScore(s, t, r), A = analysis(s, t, r);
@@ -1077,7 +1107,9 @@ setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto")
   const ra = !FAM && DB.reassess && DB.reassess[gs]; if (ra && ra.t !== gt && topicOf(gs, ra.t)){ gt = ra.t; setTimeout(() => { try { PSESS.notice("Reassess first", "Last time you scored " + ra.score + "% on " + topicOf(gs, ra.t).title + ", so today you go back over it and plug those gaps before moving on.", "#C0283A"); } catch(e){} }, 600); }
   try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 /* a study block from the family planner: track active on-screen engagement for its time */
-try { window.PSESS && PSESS.init({ who: FIRST, ntfy: (window.SP_ALERT || {}).ntfy }); } catch(e){}
+try { window.PSESS && PSESS.init({ who: FIRST, ntfy: (window.SP_ALERT || {}).ntfy, onEnd: P => { const id = "plan|" + P.pd + "|" + P.pb, A = aggGet();
+  aggSend(A && A.id === id ? A : { who: FIRST, id, sid: "", subject: P.pb, strand: "", topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: P.t0, last: Date.now(), well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0 }, P); } }); } catch(e){}
+try { if (!FAM){ aggSweep(); setInterval(aggSweep, 60000); } } catch(e){}
 let READY = false;
 (async function boot(){
   let pulled = 0;
@@ -1465,8 +1497,7 @@ function ppReport(s, t, P){
   DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(P.ms || 0, P.at, P.away), t0: P.at, awayN: (P.away || []).length, awayMs: (P.away || []).reduce((a, x) => a + x.ms, 0) });
   try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
-  try { SDC.studyReport(ACCT, timed); } catch(e){}
-  if (!(window.PSESS && PSESS.active())) phoneAlert(timed);   // in a planner session the alert comes when the whole session is handed in
+  aggAdd(timed, P.ms || 0);   // one email per subject session, not per set (22 Dec 2026)
 }
 
 if (window.SPN) SPN.init({ $, S, go, save, tstate, topicOf, run, openTasks, toast, say: (t, rtl) => say(t, rtl), get VIEW(){ return VIEW; } });
