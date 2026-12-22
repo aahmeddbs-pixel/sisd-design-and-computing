@@ -12,7 +12,7 @@
  const load=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'null');}catch(e){return null;}};
  const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
  function req(){ // the session asked for by the planner link (kept for this tab, so a sign-in in between does not lose it)
-  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz'};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
+  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz'};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
   if(!q){try{q=JSON.parse(sessionStorage.getItem('psess_req')||'null');}catch(e){}}
   return q&&q.ps>0?q:null;
  }
@@ -23,21 +23,24 @@
  }
  const awayTot=()=>S.away.reduce((a,x)=>a+x.ms,0)+(S.awayAt?now()-S.awayAt:0);
  const idleTot=()=>S.idle.reduce((a,x)=>a+x.ms,0);
- const plannedMs=()=>S.ps*60000;
+ const plannedMs=()=>S.ps*60000,minMs=()=>(S.pm||Math.round(S.ps*25/30))*60000;
+ const gate=()=>{const minLeft=Math.max(0,minMs()-S.active),ptsLeft=Math.max(0,Math.ceil((S.pq||0)-(S.pts||0)));return{ok:!minLeft&&!ptsLeft,minLeft,ptsLeft};};
  function verdict(){
   const longIdle=S.idle.some(x=>x.ms>=LONG_IDLE),longAway=S.away.some(x=>x.ms>=LONG_AWAY)||awayTot()>=LONG_AWAY;
-  const engagedOk=S.active>=Math.min(plannedMs(),(S.doneAt?S.doneAt-S.t0:plannedMs()))*0.7;
+  const engagedOk=S.active>=minMs();
   const disengaged=longIdle||longAway||!engagedOk;
   return{complete:!!S.doneAt&&!disengaged,disengaged,longIdle,longAway,engagedOk};
  }
  function stats(){
   const v=verdict();
-  return `${S.who} · ${S.pb}${S.what?' · '+S.what:''}\nActive on the task: ${dur(S.active)} of ${S.ps} min planned\nOff screen: ${S.away.length}× (${dur(awayTot())})${S.away.length?' · longest '+dur(Math.max(...S.away.map(x=>x.ms))):''}\nNot engaging (no activity 2+ min): ${S.idle.length}× (${dur(idleTot())})`+(v.disengaged?`\n⚠ Long disengagement: counted as not completed`:'');
+  const sc=S.qn?Math.round((S.right||0)/S.qn*100):null;
+  return `${S.who} · ${S.pb}${S.what?' · '+S.what:''}\nScore: ${sc==null?'no questions answered':sc+'% ('+(S.right||0)+' / '+S.qn+' right)'}\nQuestions completed: ${S.qn||0}${S.pq?' (target '+S.pq+' points, got '+Math.round((S.pts||0)*10)/10+')':''}\nActive on the task: ${dur(S.active)} (needed ${Math.round(minMs()/60000)}–${S.ps} min)\nOff screen: ${S.away.length}× (${dur(awayTot())})${S.away.length?' · longest '+dur(Math.max(...S.away.map(x=>x.ms))):''}\nNot engaging (no activity 2+ min): ${S.idle.length}× (${dur(idleTot())})`+(v.disengaged?`\n⚠ Long disengagement: counted as not completed`:'');
  }
  function ui(){
   if(!bar){bar=document.createElement('div');bar.id='psessBar';bar.style.cssText='position:fixed;left:10px;bottom:10px;z-index:99999;background:#1B2D4E;color:#fff;font:bold 13px Arial,sans-serif;padding:9px 13px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.25);max-width:calc(100vw - 20px)';document.body.appendChild(bar);}
   const left=plannedMs()-(now()-S.t0);
-  bar.textContent=S.ended?(S.ended==='done'?'✅ Session complete':'⛔ Session incomplete'):`⏱ ${S.pb}: ${left>0?clock(left)+' left':'time up'} · active ${clock(S.active)}${S.away.length?' · left screen '+S.away.length+'×':''}${S.doneAt?' · submitted ✓':''}`;
+  const g=gate();
+  bar.textContent=S.ended?(S.ended==='done'?'✅ Session complete':'⛔ Session incomplete'):`⏱ ${S.pb}: active ${clock(S.active)} of ${Math.round(minMs()/60000)}–${S.ps} min${S.pq?' · questions '+Math.round((S.pts||0)*10)/10+' / '+S.pq+' points':''}${S.away.length?' · left screen '+S.away.length+'×':''}${g.ok?' · you can hand in ✓':''}`;
   bar.style.background=S.ended==='inc'?'#C0283A':S.ended?'#1E8A55':'#1B2D4E';
  }
  function modal(title,body,col){
@@ -62,15 +65,15 @@
    if(t-lastAct>IDLE){if(!S.idleAt)S.idleAt=lastAct+IDLE;}
    else{if(S.idleAt)endIdle();S.active+=1000;}
   }
-  if(S.pc==='lesson'&&!S.doneAt&&S.active>=plannedMs()*0.8){S.doneAt=t;S.what='lesson';save();push('Lesson done: '+S.who,stats());}
-  if(t-S.t0>=plannedMs())finish();
+  if(S.pc==='lesson'&&!S.doneAt&&S.active>=minMs()){S.doneAt=t;S.what='lesson';S.ended='done';save();ui();modal('⏰ Time is up!','Well done, '+S.who+'. You stayed on task for '+dur(S.active)+'.','#1E8A55');push('Session complete: '+S.who,stats());return;}
+  if(S.active>=plannedMs()||t-S.t0>=plannedMs()+1800000)finish();   // most active time reached, or far too long on the clock
   if(S.active%5000===0)save();ui();
  }
  window.PSESS={
   init(o){
    cfg=o||{};const q=req();if(!q)return;
    const id=[q.pk,q.pd,q.pb].join('|');let old=load();
-   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,ps:q.ps,pc:q.pc,t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
+   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
    if(S.awayAt){const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});}
    save();
    ['keydown','pointerdown','pointermove','input','change','wheel','touchstart','scroll'].forEach(ev=>window.addEventListener(ev,()=>{lastAct=now();},{capture:true,passive:true}));
@@ -82,12 +85,15 @@
   },
   active(){return !!S&&!S.ended;},
   kind(){return S&&S.pc;},
-  // the student handed the work in (a quiz, a set of maths problems, a topic's tasks)
-  complete(what){
-   if(!S||S.ended)return;if(S.pc==='lesson')return;
-   endIdle();S.doneAt=now();S.what=String(what||'').slice(0,120);save();ui();
-   push('Submitted: '+S.who,stats()+'\nSubmitted after '+dur(now()-S.t0)+'.');
-  }
-
+  gate(){return S?gate():{ok:true};},
+  notice(t,b,c){modal(t,b,c||'#1B2D4E');},
+  // a piece of work handed in: adds its questions (pts: weighted by difficulty); returns true when the whole session is complete
+  work(o){if(!S||S.ended)return true;S.qn=(S.qn||0)+(+o.qn||0);S.right=(S.right||0)+(+o.right||0);S.pts=(S.pts||0)+(+o.pts||(+o.qn||0));save();ui();
+   const g=gate();if(!g.ok)return false;endIdle();S.doneAt=now();S.what=String(o.what||'').slice(0,120);S.ended=verdict().complete?'done':'inc';save();ui();
+   if(S.ended==='done'){modal('✅ Handed in','Well done, '+S.who+'.\nActive on the task: '+dur(S.active)+' · '+S.qn+' questions.','#1E8A55');push('Submitted: '+S.who,stats());}
+   else{modal('⛔ Incomplete session','You were off the task for too long, so this does not count as completed.','#C0283A');push('Incomplete session: '+S.who,stats());}
+   return true;},
+  // what is still needed before the session can be handed in
+  need(){if(!S)return'';const g=gate(),m=Math.ceil(g.minLeft/60000);return[m?m+' more minute'+(m>1?'s':'')+' of active work':'',g.ptsLeft?'about '+g.ptsLeft+' more question'+(g.ptsLeft>1?'s':''):''].filter(Boolean).join(' and ');}
  };
 })();
