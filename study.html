@@ -990,7 +990,7 @@ function aggSend(A, P){
   /* areas to develop become a gap review at the start of the next session of this subject (a topic under 70% is reassessed in full instead) */
   if (A.sid && A.tid && A.n > A.right && !(DB.reassess && DB.reassess[A.sid])){ DB.gapReview = DB.gapReview || {}; DB.gapReview[A.sid] = { t: A.tid, wrong: A.n - A.right, at: Date.now() }; DB.updatedAt = Date.now(); save(); try { Cloud.push(); } catch(e){} }
   const score = A.n ? Math.round(A.right / A.n * 100) : 0, act = P ? P.active : A.ms, wall = P ? P.wall : (A.last - A.t0), awN = P ? P.awayN : A.awayN, awMs = P ? P.awayMs : A.awayMs;
-  const res = P ? (P.ended === "done" ? "COMPLETE ✓" : "INCOMPLETE ✗") : "Study Plus session";
+  const res = P ? (P.ended === "done" ? "COMPLETE ✓" : P.ended === "inc" ? "INCOMPLETE ✗" : "LEFT THE PAGE BEFORE THE END ✗") : "Study Plus session (not from the planner)";
   const line = [res, A.sets + " set" + (A.sets === 1 ? "" : "s") + " handed in", A.n + " questions", "studied " + exactDur(wall) + " in total", "active " + exactDur(act),
     awN ? "left the screen " + awN + "× (" + exactDur(awMs) + ")" : "no screen switches", P && P.idleN ? "not engaging " + P.idleN + "× (" + exactDur(P.idleMs) + ")" : "",
     P ? "needed " + Math.round(P.minMs / 60000) + " min active and " + P.pq + " questions" : "", dubai(P.t0 || A.t0, true) + " to " + dubai(Date.now(), false),
@@ -1005,6 +1005,8 @@ function aggSend(A, P){
   aggPut(null);
 }
 /* free study (not from the planner) ends after 20 minutes with nothing handed in, or when another subject starts; reported then, or next time */
+/* closing or leaving Study Plus ends the subject session there and then, so its review email is never left waiting */
+window.addEventListener("pagehide", () => { try { const A = aggGet(); if (!A || A.who !== FIRST || !A.sets) return; let P = null; try { P = window.PSESS && PSESS.active() && PSESS.summary(); } catch(e){} aggSend(A, P && A.id === "plan|" + P.pd + "|" + P.pb ? P : null); } catch(e){} });
 function aggSweep(){ const A = aggGet(); if (A && A.who === FIRST && A.id.startsWith("free|") && Date.now() - A.last > 20 * 60000) aggSend(A, null); }
 function report(s, t, isRetry, r){
   const T = topicOf(s, t), X = run(s, t, r), sc = runScore(s, t, X.r), A = analysis(s, t, X.r), o = X.o;
