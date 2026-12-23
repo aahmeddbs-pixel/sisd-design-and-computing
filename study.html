@@ -210,7 +210,7 @@ const touchSess = () => { try { sessionStorage.setItem(SESS_KEY, JSON.stringify(
 /* ---------- saved progress: on this device, and a private locked copy online so it follows the student to any computer ---------- */
 const KEY = "sdc_study_" + (SDC.keyOf ? SDC.keyOf(ACCT.email, ACCT.name) : (ACCT.email || ACCT.name)).replace(/[^\w:@.-]/g, "_");
 let DB = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } })();
-DB.topics = DB.topics || {}; DB.reports = DB.reports || []; DB.pilot = DB.pilot || []; DB.reassess = DB.reassess || {};   // subject → topic scored under 70%: assessed again next time
+DB.topics = DB.topics || {}; DB.reports = DB.reports || []; DB.pilot = DB.pilot || []; DB.reassess = DB.reassess || {}; DB.gapReview = DB.gapReview || {};   // subject → topic scored under 70%: assessed again next time
 /* time on Junior Pilot Academy (Mikaeel's own login there) counts towards the total work time: picked up from this device */
 function pilotIn(list){ let n = 0; (list || []).forEach(x => { if (!x || !x.at) return; const a = DB.pilot.find(y => y.at === x.at); if (!a){ DB.pilot.push({ at:x.at, ms:+x.ms || 0, what:String(x.what || "").slice(0, 80) }); n++; } else if ((+x.ms || 0) > a.ms){ a.ms = +x.ms; a.what = String(x.what || a.what).slice(0, 80); n++; } }); DB.pilot.sort((a, b) => a.at - b.at); while (DB.pilot.length > 400) DB.pilot.shift(); return n; }
 const pilotMs = () => DB.pilot.reduce((a, x) => a + (x.ms || 0), 0);
@@ -272,7 +272,7 @@ const Cloud = (() => {
     if ((DB.updatedAt || 0) <= C.pushedAt) { show(navigator.onLine === false ? "offline" : "saved"); return; }
     const at = DB.updatedAt;
     C.busy = (async () => { try { show("saving");
-      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot, reassess:DB.reassess }));
+      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot, reassess:DB.reassess, gapReview:DB.gapReview }));
       const ver = String(Date.now()), parts = []; for (let i = 0; i < text.length; i += 30000) parts.push(text.slice(i, i + 30000));
       parts.forEach((p, i) => SDC.sendRow("Y", C.ids[0].id, ["s1", ver, i, parts.length, p].join(".")));
       try { SDC.flush(); } catch(e){}
@@ -294,6 +294,7 @@ function mergeIn(R){
   (R.reports || []).forEach(r => { const k = r.at + "|" + r.tid + "|" + (r.round || 1); if (!have.has(k)){ have.add(k); DB.reports.push(r); } });
   DB.reports.sort((a, b) => a.at - b.at); while (DB.reports.length > 300) DB.reports.shift();
   pilotIn(R.pilot);
+  if (R.gapReview) Object.keys(R.gapReview).forEach(k => { const a = DB.gapReview[k], b = R.gapReview[k]; if (b === null){ if (a && (R.updatedAt || 0) > (a.at || 0)) delete DB.gapReview[k]; } else if (!a || (b.at || 0) > (a.at || 0)) DB.gapReview[k] = b; });
   if (R.reassess) Object.keys(R.reassess).forEach(k => { const a = DB.reassess[k], b = R.reassess[k]; if (b === null){ if (a && (R.updatedAt || 0) > (a.at || 0)) delete DB.reassess[k]; } else if (!a || (b.at || 0) > (a.at || 0)) DB.reassess[k] = b; });
   DB.updatedAt = Math.max(DB.updatedAt || 0, R.updatedAt || 0);
   if (n) Object.keys(TC).forEach(k => delete TC[k]);
@@ -924,7 +925,9 @@ function finishTopic(s, t, r){
     if (sc.score < 70) DB.reassess[s] = { t, score: sc.score, at: Date.now() };   // gaps to plug: this topic comes back next time
     const doneAll = PSESS.work({ qn, right: sc.right, pts: qn, what: S[s].name + ": " + T.title + " · " + sc.score + "% this set" });
     if (doneAll){ const ss = PSESS.score(); if (ss >= 70 && sc.score >= 70 && DB.reassess[s] && DB.reassess[s].t === t){ DB.reassess[s] = null; DB.updatedAt = Date.now(); } save(); }
-    else { buildRound(s, t); save(); Cloud.push(); openTopic(s, t); }
+    else { const gr = DB.gapReview && DB.gapReview[s];
+      if (gr && gr.t === t && gr.next && topicOf(s, gr.next)){ DB.gapReview[s] = null; DB.updatedAt = Date.now(); save(); Cloud.push(); openTopic(s, gr.next); }   // gap review done: on to today's topic
+      else { buildRound(s, t); save(); Cloud.push(); openTopic(s, t); } }
     setTimeout(() => showErrors(s, t, X.r, sc.score, doneAll ? "" : "You can't hand in yet: you need " + PSESS.need() + ". " + (sc.score < 70 ? "Your next set starts with questions on what went wrong, so read these first." : "Here is your next set on " + T.title + ".")), 300);
     if (!doneAll) return;
   }
@@ -973,32 +976,36 @@ const aggGet = () => { try { return JSON.parse(localStorage.getItem(AGG_KEY) || 
 const aggPut = A => { try { if (A) localStorage.setItem(AGG_KEY, JSON.stringify(A)); else localStorage.removeItem(AGG_KEY); } catch(e){} };
 const planned = () => { try { const q = window.PSESS && PSESS.active() && PSESS.summary(); return q ? "plan|" + q.pd + "|" + q.pb : ""; } catch(e){ return ""; } };
 function aggAdd(d, ms){
-  const sid = planned(); if (!sid) return;   // only a planner study block is reported (22 Dec 2026): no emails for odd bits of study
-  let A = aggGet();
+  const sid = planned() || "free|" + d.sid; let A = aggGet();   // every subject session is reported once, at its end (23 Dec 2026)
   if (A && (A.who !== FIRST || A.id !== sid || Date.now() - A.last > 20 * 60000)) { if (A.who === FIRST) aggSend(A, null); A = null; }
   if (!A) A = { who: FIRST, id: sid, sid: d.sid, subject: d.subject, strand: d.strand, topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: d.t0 || Date.now(), last: 0, well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0 };
-  const top = String(d.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top);
+  const top = String(d.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top); A.tid = d.tid;
   A.sets++; A.right += d.right || 0; A.n += d.n || 0; A.ms += ms || 0; A.awayN += d.awayN || 0; A.awayMs += d.awayMs || 0; A.last = Date.now();
   A.got += d.got || 0; A.unsure += d.unsure || 0; A.need += d.need || 0; A.hints += d.hints || 0; A.fixed += d.fixed || 0;
   A.well = A.well.concat(d.well || []).slice(-8); A.improve = A.improve.concat(d.improve || []).slice(-10);
   aggPut(A);
 }
 function aggSend(A, P){
-  if (!A || !P || P.ended !== "done"){ aggPut(null); return; }   // one email per completed planner block; an incomplete block is a phone alert only
+  if (!A || (!A.sets && !P)){ aggPut(null); return; }
+  /* areas to develop become a gap review at the start of the next session of this subject (a topic under 70% is reassessed in full instead) */
+  if (A.sid && A.tid && A.n > A.right && !(DB.reassess && DB.reassess[A.sid])){ DB.gapReview = DB.gapReview || {}; DB.gapReview[A.sid] = { t: A.tid, wrong: A.n - A.right, at: Date.now() }; DB.updatedAt = Date.now(); save(); try { Cloud.push(); } catch(e){} }
   const score = A.n ? Math.round(A.right / A.n * 100) : 0, act = P ? P.active : A.ms, wall = P ? P.wall : (A.last - A.t0), awN = P ? P.awayN : A.awayN, awMs = P ? P.awayMs : A.awayMs;
   const res = P ? (P.ended === "done" ? "COMPLETE ✓" : "INCOMPLETE ✗") : "Study Plus session";
   const line = [res, A.sets + " set" + (A.sets === 1 ? "" : "s") + " handed in", A.n + " questions", "studied " + exactDur(wall) + " in total", "active " + exactDur(act),
     awN ? "left the screen " + awN + "× (" + exactDur(awMs) + ")" : "no screen switches", P && P.idleN ? "not engaging " + P.idleN + "× (" + exactDur(P.idleMs) + ")" : "",
     P ? "needed " + Math.round(P.minMs / 60000) + " min active and " + P.pq + " questions" : "", dubai(P.t0 || A.t0, true) + " to " + dubai(Date.now(), false),
-    DB.reassess && DB.reassess[A.sid] ? "REVISION SET FOR NEXT TIME: " + (topicOf(A.sid, DB.reassess[A.sid].t) || {}).title + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong" : "next time: moves on to a new topic"].filter(Boolean).join(" · ");
-  const d = { subject: A.subject, sid: A.sid, strand: A.strand, topic: "Whole session: " + (A.topics.join(", ") || "nothing handed in") + " · " + line, tid: "session", round: A.sets, level: "", score, right: A.right, n: A.n,
+    DB.reassess && DB.reassess[A.sid] ? "ASSIGNED FOR NEXT TIME: reassess " + (topicOf(A.sid, DB.reassess[A.sid].t) || {}).title + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong"
+      : DB.gapReview && DB.gapReview[A.sid] ? "ASSIGNED FOR NEXT TIME: a gap review set on " + (topicOf(A.sid, DB.gapReview[A.sid].t) || {}).title + " (" + DB.gapReview[A.sid].wrong + " questions wrong this time), then the next topic" : "next time: moves on to a new topic"].filter(Boolean).join(" · ");
+  const d = { subject: A.subject, sid: A.sid, strand: A.strand, topic: "SUBJECT REVIEW · " + (A.topics.join(", ") || "nothing handed in") + " · " + line, tid: "session", round: A.sets, level: "", score, right: A.right, n: A.n,
     mins: Math.max(1, Math.round(act / 60000)), secs: Math.round(act / 1000), effort: Math.min(100, Math.round(act / 60000 / 25 * 100)), focus: wall ? Math.min(100, Math.round(act / wall * 100)) : 100,
     got: A.got, unsure: A.unsure, need: A.need, retry: false, fixed: A.fixed, well: A.well, improve: A.improve, hints: A.hints, solutions: 0, totalMs: totals().ms, awayN: awN, awayMs: awMs };
   try { SDC.studyReport(ACCT, d); } catch(e){}
+  /* the same review on the alert channel, so the end-of-day summary can be put together */
+  try { const t = (window.SP_ALERT || {}).ntfy; if (t && !FAM) fetch("https://ntfy.sh/" + t, { method:"POST", body: FIRST + " · " + A.subject + " · " + d.topic + " · score " + score + "% (" + A.right + "/" + A.n + ") · well: " + A.well.slice(0, 3).join("; ") + " · develop: " + A.improve.slice(0, 4).map(x => typeof x === "string" ? x : (x.q || x.t || "")).join("; "), headers:{ Title:"Subject review: " + FIRST + " · " + A.subject, Tags:"books", Priority:"default" }, keepalive:true }).catch(() => {}); } catch(e){}
   aggPut(null);
 }
 /* free study (not from the planner) ends after 20 minutes with nothing handed in, or when another subject starts; reported then, or next time */
-function aggSweep(){}
+function aggSweep(){ const A = aggGet(); if (A && A.who === FIRST && A.id.startsWith("free|") && Date.now() - A.last > 20 * 60000) aggSend(A, null); }
 function report(s, t, isRetry, r){
   const T = topicOf(s, t), X = run(s, t, r), sc = runScore(s, t, X.r), A = analysis(s, t, X.r), o = X.o;
   const fixedNow = isRetry ? Object.values(o.retry || {}).filter(q => q.ok).length : 0;
@@ -1106,6 +1113,7 @@ render();
 setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto"); } catch(e){}
   if (!g) return; let [gs, gt] = g.split("/"); try { sessionStorage.removeItem("sp_goto"); } catch(e){}
   const ra = !FAM && DB.reassess && DB.reassess[gs]; if (ra && ra.t !== gt && topicOf(gs, ra.t)){ gt = ra.t; setTimeout(() => { try { PSESS.notice("Reassess first", "Last time you scored " + ra.score + "% on " + topicOf(gs, ra.t).title + ", so today you go back over it and plug those gaps before moving on.", "#C0283A"); } catch(e){} }, 600); }
+  const gr = !FAM && !ra && DB.gapReview && DB.gapReview[gs]; if (gr && gr.t !== gt && topicOf(gs, gr.t)){ gr.next = gt; gt = gr.t; try { buildRound(gs, gt); save(); } catch(e){} setTimeout(() => { try { PSESS.notice("Gap review first", "Last time you got " + gr.wrong + " questions wrong on " + topicOf(gs, gr.t).title + ". This first set goes over them. Then you move on to today's topic.", "#1B2D4E"); } catch(e){} }, 600); }
   try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 /* a study block from the family planner: track active on-screen engagement for its time */
 try { window.PSESS && PSESS.init({ who: FIRST, ntfy: (window.SP_ALERT || {}).ntfy, onEnd: P => { const id = "plan|" + P.pd + "|" + P.pb, A = aggGet();
