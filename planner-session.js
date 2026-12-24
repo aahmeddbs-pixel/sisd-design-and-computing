@@ -27,7 +27,7 @@
  const gate=()=>{const minLeft=Math.max(0,minMs()-S.active),ptsLeft=Math.max(0,Math.ceil((S.pq||0)-(S.pts||0)));return{ok:!minLeft&&!ptsLeft,minLeft,ptsLeft};};
  const summary=()=>S?{who:S.who,pb:S.pb,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
  /* a finished block that met the time, the questions and 70%+ ticks its slot on the family planner */
- const planTick=()=>{try{if(!S.pi||!S.pdy||S.ended!=='done')return;const sc=S.qn?Math.round((S.right||0)/S.qn*100):100;if(S.qn&&sc<70)return;
+ const planTick=()=>{try{if(!S.pi||!S.pdy||S.ticked||!gate().ok)return;S.ticked=1;save();const sc=S.qn?Math.round((S.right||0)/S.qn*100):0;
   fetch('https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4',{method:'POST',body:JSON.stringify({k:S.pk,d:S.pdy,i:S.pi,m:Math.round(S.active/60000),q:S.qn||0,sc,at:now()}),keepalive:true}).catch(()=>{});}catch(e){}};
  const ended=()=>{if(S.sent)return;planTick();S.sent=1;save();try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
