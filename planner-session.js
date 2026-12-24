@@ -12,7 +12,7 @@
  const load=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'null');}catch(e){return null;}};
  const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
  function req(){ // the session asked for by the planner link (kept for this tab, so a sign-in in between does not lose it)
-  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz'};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
+  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pi:u.get('pi')||'',pdy:u.get('pdy')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz'};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
   if(!q){try{q=JSON.parse(sessionStorage.getItem('psess_req')||'null');}catch(e){}}
   return q&&q.ps>0?q:null;
  }
@@ -26,7 +26,10 @@
  const plannedMs=()=>S.ps*60000,minMs=()=>(S.pm||Math.round(S.ps*25/30))*60000;
  const gate=()=>{const minLeft=Math.max(0,minMs()-S.active),ptsLeft=Math.max(0,Math.ceil((S.pq||0)-(S.pts||0)));return{ok:!minLeft&&!ptsLeft,minLeft,ptsLeft};};
  const summary=()=>S?{who:S.who,pb:S.pb,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
- const ended=()=>{if(S.sent)return;S.sent=1;save();try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
+ /* a finished block that met the time, the questions and 70%+ ticks its slot on the family planner */
+ const planTick=()=>{try{if(!S.pi||!S.pdy||S.ended!=='done')return;const sc=S.qn?Math.round((S.right||0)/S.qn*100):100;if(S.qn&&sc<70)return;
+  fetch('https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4',{method:'POST',body:JSON.stringify({k:S.pk,d:S.pdy,i:S.pi,m:Math.round(S.active/60000),q:S.qn||0,sc,at:now()}),keepalive:true}).catch(()=>{});}catch(e){}};
+ const ended=()=>{if(S.sent)return;planTick();S.sent=1;save();try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
   const longIdle=S.idle.some(x=>x.ms>=LONG_IDLE),longAway=S.away.some(x=>x.ms>=LONG_AWAY)||awayTot()>=LONG_AWAY;
   const engagedOk=S.active>=minMs();
@@ -76,7 +79,7 @@
   init(o){
    cfg=o||{};const q=req();if(!q)return;
    const id=[q.pk,q.pd,q.pb].join('|');let old=load();
-   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
+   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,pi:q.pi,pdy:q.pdy,pk:q.pk,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
    if(S.awayAt){const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});}
    save();
    ['keydown','pointerdown','pointermove','input','change','wheel','touchstart','scroll'].forEach(ev=>window.addEventListener(ev,()=>{lastAct=now();},{capture:true,passive:true}));
