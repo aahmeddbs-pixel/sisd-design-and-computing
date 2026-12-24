@@ -993,7 +993,7 @@ function aggSend(A, P){
   const res = P ? (P.ended === "done" ? "COMPLETE ✓" : P.ended === "inc" ? "INCOMPLETE ✗" : "LEFT THE PAGE BEFORE THE END ✗") : "Study Plus session (not from the planner)";
   const line = [res, A.sets + " set" + (A.sets === 1 ? "" : "s") + " handed in", A.n + " questions", "studied " + exactDur(wall) + " in total", "active " + exactDur(act),
     awN ? "left the screen " + awN + "× (" + exactDur(awMs) + ")" : "no screen switches", P && P.idleN ? "not engaging " + P.idleN + "× (" + exactDur(P.idleMs) + ")" : "",
-    P ? "needed " + Math.round(P.minMs / 60000) + " min active and " + P.pq + " questions" : "", dubai(P.t0 || A.t0, true) + " to " + dubai(Date.now(), false),
+    P ? "needed " + Math.round(P.minMs / 60000) + " min active and " + P.pq + " questions" : "", dubai((P && P.t0) || A.t0, true) + " to " + dubai(P ? Date.now() : (A.last || Date.now()), false), A.catchup ? "sent late: done earlier, before a fault in the report emails was fixed" : "",
     DB.reassess && DB.reassess[A.sid] ? "ASSIGNED FOR NEXT TIME: reassess " + (topicOf(A.sid, DB.reassess[A.sid].t) || {}).title + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong"
       : DB.gapReview && DB.gapReview[A.sid] ? "ASSIGNED FOR NEXT TIME: a gap review set on " + (topicOf(A.sid, DB.gapReview[A.sid].t) || {}).title + " (" + DB.gapReview[A.sid].wrong + " questions wrong this time), then the next topic" : "next time: moves on to a new topic"].filter(Boolean).join(" · ");
   const d = { subject: A.subject, sid: A.sid, strand: A.strand, topic: "SUBJECT REVIEW · " + (A.topics.join(", ") || "nothing handed in") + " · " + line, tid: "session", round: A.sets, level: "", score, right: A.right, n: A.n,
@@ -1002,7 +1002,24 @@ function aggSend(A, P){
   try { SDC.studyReport(ACCT, d); } catch(e){}
   /* the same review on the alert channel, so the end-of-day summary can be put together */
   try { const t = (window.SP_ALERT || {}).ntfy; if (t && !FAM) fetch("https://ntfy.sh/" + t, { method:"POST", body: FIRST + " · " + A.subject + " · " + d.topic + " · score " + score + "% (" + A.right + "/" + A.n + ") · well: " + A.well.slice(0, 3).join("; ") + " · develop: " + A.improve.slice(0, 4).map(x => typeof x === "string" ? x : (x.q || x.t || "")).join("; "), headers:{ Title:"Subject review: " + FIRST + " · " + A.subject, Tags:"books", Priority:"default" }, keepalive:true }).catch(() => {}); } catch(e){}
+  /* study not started from the planner still counts there: its active minutes go to that subject's slots on that day */
+  try { if (!FAM && String(A.id).startsWith("free|") && A.ms >= 60000){ const dy = new Date((A.t0 || Date.now()) + 4 * 3600000).toISOString().slice(0, 10);
+    fetch("https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4", { method:"POST", body: JSON.stringify({ k:"MA", d: dy, g: A.sid, sid: "f" + A.t0, m: Math.round(A.ms / 60000), q: A.n, sc: score, at: Date.now() }), keepalive:true }).catch(() => {}); } } catch(e){}
   aggPut(null);
+}
+/* catch-up: sets handed in from 24 Dec 2026 before the report fix were never reported. Send one review per subject per day, once, and give the planner their minutes */
+const SP_FIX = 1798104632000;
+function spCatchUp(){
+  if (FAM) return; DB.repDone = DB.repDone || {}; const dk = ms => new Date(ms + 4 * 3600000).toISOString().slice(0, 10), G = {};
+  const old = aggGet(); if (old && old.last < SP_FIX) aggPut(null);   // the stuck session: its sets are in the reports below
+  (DB.reports || []).forEach(r => { if (!r || !r.at || r.at >= SP_FIX || !r.sid || !r.tid || typeof r.n !== "number" || r.secs == null) return;
+    const d = dk(r.at), key = d + "|" + r.sid; if (d < "2026-12-24" || DB.repDone[key]) return; (G[key] = G[key] || []).push(r); });
+  Object.entries(G).forEach(([key, L]) => { L.sort((a, b) => a.at - b.at); const f = L[0], z = L[L.length - 1];
+    const A = { who: FIRST, id: "free|" + f.sid, sid: f.sid, subject: f.subject, strand: f.strand, topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: f.at - (f.secs || 0) * 1000, last: z.at, well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0, tid: z.tid, catchup: true };
+    L.forEach(r => { const top = String(r.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top); A.sets++; A.right += r.right || 0; A.n += r.n || 0; A.ms += (r.secs || 0) * 1000;
+      A.got += r.got || 0; A.unsure += r.unsure || 0; A.need += r.need || 0; A.hints += r.hints || 0; A.fixed += r.fixed || 0; A.well = A.well.concat(r.well || []).slice(-8); A.improve = A.improve.concat(r.improve || []).slice(-10); });
+    DB.repDone[key] = Date.now(); try { aggSend(A, null); } catch(e){} });
+  if (Object.keys(G).length){ DB.updatedAt = Date.now(); save(); try { Cloud.push(); } catch(e){} }
 }
 /* free study (not from the planner) ends after 20 minutes with nothing handed in, or when another subject starts; reported then, or next time */
 /* closing or leaving Study Plus ends the subject session there and then, so its review email is never left waiting */
@@ -1133,6 +1150,7 @@ let READY = false;
   if (made.length) toast(`✦ ${made.length} new challenge set${made.length > 1 ? "s are" : " is"} ready for you`);
   else if (pulled) toast("Your saved progress has been loaded");
   try { ppSweep(); if (PPR.monthlyDue(DB, data => { DB.reports.push(Object.assign({ at: Date.now() }, data)); try { SDC.studyReport(ACCT, Object.assign({ student: FIRST, totalMs: totals().ms }, data)); } catch(e){} })) save(); } catch(e){}
+  try { spCatchUp(); } catch(e){}
   if (Cloud.on) Cloud.push();
 })();
 /* ---------- Past papers (28 Nov 2026) ----------
