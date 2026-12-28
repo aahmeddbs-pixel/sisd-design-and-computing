@@ -1021,9 +1021,15 @@ function handInMail(e, late){
   save();
 }
 /* hand-ins from 27 Dec on that were never emailed (the per-session email failed): sent as soon as Study Plus opens */
-function handInCatchUp(){ try { const floor = Date.parse("2026-12-27T00:00:00+04:00"); let n = 0;
-  (DB.reports || []).forEach(e => { if (n < 40 && e && !e.mailed && e.subject && e.n && (e.at || 0) >= floor){ handInMail(e, true); n++; } });
-  (DB.reports || []).forEach(e => { if (e && !e.mailed && (e.at || 0) < floor) e.mailed = 1; }); save(); } catch(err){} }
+function handInCatchUp(){ try { const floor = Date.parse("2026-12-27T00:00:00+04:00"), dk = ms => new Date(ms + 4 * 3600000).toISOString().slice(0, 10), G = {};
+  (DB.reports || []).forEach(e => { if (!e || e.mailed) return; if ((e.at || 0) < floor || !e.subject || !e.n){ e.mailed = 1; return; } (G[dk(e.at) + "|" + e.sid] = G[dk(e.at) + "|" + e.sid] || []).push(e); });
+  Object.values(G).forEach(L => { L.sort((a, b) => a.at - b.at); const f = L[0], z = L[L.length - 1];
+    const A = { who: FIRST, id: "free|" + f.sid, sid: f.sid, subject: f.subject, topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: f.at - (f.secs || 0) * 1000, last: z.at, well: [], improve: [], hints: 0, got: 0, unsure: 0, need: 0, catchup: true };
+    L.forEach(r => { const top = String(r.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top); A.sets++; A.right += r.right || 0; A.n += r.n || 0; A.ms += (r.secs || 0) * 1000; A.awayN += r.awayN || 0; A.awayMs += r.awayMs || 0;
+      A.got += r.got || 0; A.unsure += r.unsure || 0; A.need += r.need || 0; A.hints += r.hints || 0; A.well = A.well.concat(r.well || []).slice(-8); A.improve = A.improve.concat(r.improve || []).slice(-10); });
+    const score = A.n ? Math.round(A.right / A.n * 100) : 0;
+    sessionMail(A, null, { score, act: A.ms, wall: A.last - A.t0, awN: A.awayN, awMs: A.awayMs, res: "Study Plus session (sent late)" }, false); L.forEach(r => r.mailed = Date.now()); });
+  save(); } catch(err){} }
 /* a pop-up on Dad's phone for every hand-in: score, questions, active time and screen switches */
 function phoneAlert(d){}   // phone alerts through ntfy.sh retired (28 Dec 2026): every hand-in is emailed instead
 /* ---------- one report per subject study session: every set in the session is gathered, then one email (and one phone alert) is sent at the end ---------- */
@@ -1041,7 +1047,7 @@ function aggAdd(d, ms){
   A.well = A.well.concat(d.well || []).slice(-8); A.improve = A.improve.concat(d.improve || []).slice(-10);
   aggPut(A);
 }
-function aggSend(A, P){
+function aggSend(A, P, closing){
   if (!A || (!A.sets && !P)){ aggPut(null); return; }
   /* areas to develop become a gap review at the start of the next session of this subject (a topic under 70% is reassessed in full instead) */
   if (A.sid && A.tid && A.n > A.right && !(DB.reassess && DB.reassess[A.sid])){ DB.gapReview = DB.gapReview || {}; DB.gapReview[A.sid] = { t: A.tid, wrong: A.n - A.right, at: Date.now() }; DB.updatedAt = Date.now(); save(); try { Cloud.push(); } catch(e){} }
@@ -1056,10 +1062,37 @@ function aggSend(A, P){
     mins: Math.max(1, Math.round(act / 60000)), secs: Math.round(act / 1000), effort: Math.min(100, Math.round(act / 60000 / 25 * 100)), focus: wall ? Math.min(100, Math.round(act / wall * 100)) : 100,
     got: A.got, unsure: A.unsure, need: A.need, retry: false, fixed: A.fixed, well: A.well, improve: A.improve, hints: A.hints, solutions: 0, totalMs: totals().ms, awayN: awN, awayMs: awMs };
   try { SDC.studyReport(ACCT, d); } catch(e){}
+  /* 28 Dec 2026: one email per subject session, sent the moment it ends (handed in, time up, page closed, or 20 minutes with nothing handed in) */
+  try { sessionMail(A, P, { score, act, wall, awN, awMs, res }, closing); } catch(e){}
   /* study not started from the planner still counts there: its active minutes go to that subject's slots on that day */
   try { if (!FAM && String(A.id).startsWith("free|") && A.ms >= 60000){ const dy = new Date((A.t0 || Date.now()) + 4 * 3600000).toISOString().slice(0, 10);
     window.FAMNET && FAMNET.tick({ k:"MA", d: dy, g: A.sid, sid: "f" + A.t0, m: Math.round(A.ms / 60000), q: A.n, sc: score, at: Date.now() }); } } catch(e){}   // through the planner's own Google script (28 Dec 2026)
   aggPut(null);
+}
+function sessionMail(A, P, x, closing){
+  if (!window.FAMMAIL || !A || A.mailed) return; A.mailed = 1;
+  try { localStorage.setItem("sp_lastmail", JSON.stringify({ id: A.id, at: Date.now() })); } catch(e){}
+  const imp = (A.improve || []).map(z => typeof z === "string" ? z : (z.q || "") + (z.right ? " → right answer: " + z.right : "") + (z.given ? " (he said: " + z.given + ")" : "") + (z.fixed ? " [fixed]" : z.unsure ? " [not sure]" : "")).filter(Boolean);
+  const nx = DB.reassess && DB.reassess[A.sid] ? "Reassess " + ((topicOf(A.sid, DB.reassess[A.sid].t) || {}).title || "") + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong"
+    : DB.gapReview && DB.gapReview[A.sid] ? "A gap review set on " + ((topicOf(A.sid, DB.gapReview[A.sid].t) || {}).title || "") + " (" + DB.gapReview[A.sid].wrong + " questions wrong this time), then the next topic" : "Moves on to a new topic";
+  const effort = Math.min(100, Math.round(x.act / 60000 / 25 * 100)), focus = x.wall ? Math.min(100, Math.round(x.act / x.wall * 100)) : 100;
+  const well = [x.score >= 80 ? "Strong score: " + x.score + "%" : "", P && P.ended === "done" ? "Met the planned time and questions" : "", x.awN ? "" : "Stayed on the screen the whole time", focus >= 85 ? "Focused " + focus + "% of the time" : ""].filter(Boolean)
+    .concat((A.well || []).slice(0, 5).map(q => "Right first time: " + String(q).replace(/\n/g, " ").slice(0, 110)));
+  const improve = [x.score && x.score < 70 ? "Under 70%: this topic comes back for a reassessment" : "", x.awN ? "Left the screen " + x.awN + "× (" + exactDur(x.awMs) + "): stay on the work" : "", P && P.idleN ? "Not engaging " + P.idleN + "× (" + exactDur(P.idleMs) + ")" : "",
+    P && P.ended !== "done" ? "Reach " + Math.round(P.minMs / 60000) + " active minutes and " + P.pq + " questions next time" : ""].filter(Boolean).concat(imp.slice(0, 8));
+  const who = FAM ? FAM.name + " (family login)" : (ACCT.name || FIRST);
+  FAMMAIL.send("Study Plus session · " + FIRST + " · " + A.subject + " · " + (A.topics.join(", ") || "nothing handed in") + " · " + (A.n ? x.score + "%" : "no questions") + " · " + x.res.replace(/ [✓✗]$/, ""), {
+    Student: who, Subject: A.subject, Result: x.res, "Topics": A.topics.join(", ") || "nothing handed in",
+    "Sets handed in": A.sets, Questions: A.n + (P && P.pq ? " (target " + P.pq + ")" : ""), Score: A.n ? x.score + "% (" + A.right + " / " + A.n + " right first time)" : "–",
+    "Active time": exactDur(x.act) + (P ? " (needed " + Math.round(P.minMs / 60000) + " min)" : ""), "Total time": exactDur(x.wall), Effort: effort + "%", Focus: focus + "%",
+    "Screen changes": x.awN ? x.awN + "× (" + exactDur(x.awMs) + " off screen)" : "none", "Not engaging": P && P.idleN ? P.idleN + "× (" + exactDur(P.idleMs) + ")" : (P ? "none" : ""),
+    "Started – ended": dubai((P && P.t0) || A.t0, true) + " – " + dubai(Date.now(), false), "Confident / unsure / needed help": [A.got || 0, A.unsure || 0, A.need || 0].join(" / "), "Hints used": A.hints || 0,
+    "What went well": well.map(q => "• " + q).join("\n") || "• Started the session",
+    "What to improve": improve.map(q => "• " + q).join("\n") || "• Nothing: all right first time. Keep it up",
+    "Next time": nx, Reflection: P && P.refl ? "Learned: " + P.refl.l + "\nDifficult: " + P.refl.d + "\nWill improve: " + P.refl.i : (P ? "due at the end of the session" : ""),
+    Note: A.catchup ? "Sent late: done earlier, before the session emails were fixed." : ""
+  }, !!closing, { kid: "MA", title: "Study Plus " + A.subject + " session" });
+  try { (DB.reports || []).forEach(e => { if (e && !e.mailed && (e.at || 0) >= (A.t0 || 0) - 60000) e.mailed = Date.now(); }); save(); } catch(e){}
 }
 /* catch-up: sets handed in from 24 Dec 2026 before the report fix were never reported. Send one review per subject per day, once, and give the planner their minutes */
 const SP_FIX = 1798104632000;
@@ -1077,7 +1110,7 @@ function spCatchUp(){
 }
 /* free study (not from the planner) ends after 20 minutes with nothing handed in, or when another subject starts; reported then, or next time */
 /* closing or leaving Study Plus ends the subject session there and then, so its review email is never left waiting */
-window.addEventListener("pagehide", () => { try { const A = aggGet(); if (!A || A.who !== FIRST || !A.sets) return; let P = null; try { P = window.PSESS && PSESS.active() && PSESS.summary(); } catch(e){} aggSend(A, P && A.id === "plan|" + P.pd + "|" + P.pb ? P : null); } catch(e){} });
+window.addEventListener("pagehide", () => { try { const A = aggGet(); if (!A || A.who !== FIRST || !A.sets) return; let P = null; try { P = window.PSESS && PSESS.active() && PSESS.summary(); } catch(e){} aggSend(A, P && A.id === "plan|" + P.pd + "|" + P.pb ? P : null, true); } catch(e){} });
 function aggSweep(){ const A = aggGet(); if (A && A.who === FIRST && A.id.startsWith("free|") && Date.now() - A.last > 20 * 60000) aggSend(A, null); }
 function report(s, t, isRetry, r){
   const T = topicOf(s, t), X = run(s, t, r), sc = runScore(s, t, X.r), A = analysis(s, t, X.r), o = X.o;
@@ -1090,7 +1123,6 @@ function report(s, t, isRetry, r){
   const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
   const entry = Object.assign({ at: Date.now() }, data, { t0: timed.t0, awayN: timed.awayN, awayMs: timed.awayMs });
   DB.reports.push(entry); if (DB.reports.length > 300) DB.reports.shift(); save();
-  handInMail(entry, false);   // the email goes the moment he hands in
   try { phoneAlert(timed); } catch(e){}
   try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
   aggAdd(timed, sc.ms);   // one email per subject session, not per set (22 Dec 2026)
@@ -1193,8 +1225,9 @@ setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto")
   try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 /* a study block from the family planner: track active on-screen engagement for its time */
 try { window.PSESS && PSESS.init({ who: FIRST, subj: () => VIEW && VIEW.s, onEnd: P => { const id = "plan|" + P.pd + "|" + P.pb, A = aggGet();
+  if (!(A && A.id === id)){ try { const L = JSON.parse(localStorage.getItem("sp_lastmail") || "null"); if (L && L.id === id && Date.now() - L.at < 15 * 60000) return; } catch(e){} }   // already emailed as the page closed
   aggSend(A && A.id === id ? A : { who: FIRST, id, sid: "", subject: P.pb, strand: "", topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: P.t0, last: Date.now(), well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0 }, P); } }); } catch(e){}
-try { if (!FAM){ aggSweep(); setInterval(aggSweep, 60000); } } catch(e){}
+try { aggSweep(); setInterval(aggSweep, 60000); } catch(e){}   // the family login too (28 Dec 2026)
 let READY = false;
 (async function boot(){
   let pulled = 0;
