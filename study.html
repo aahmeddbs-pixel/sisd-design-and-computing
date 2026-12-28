@@ -11,6 +11,7 @@
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
 <script src="/mental-maths/family-planner/islam-gate.js?v=20261224"></script><script src="planner-session.js?v=20261228b"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
+<script src="/mental-maths/family-planner/famail.js?v=2"></script>
 <script src="sdc.js?v=20261222sync"></script>
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
@@ -966,8 +967,34 @@ function workAwayBack(){ if (!working || VIEW.v === "paper") return; const o = r
 document.addEventListener("visibilitychange", () => { if (document.hidden) workAwayLeave(); else workAwayBack(); });
 window.addEventListener("blur", () => setTimeout(() => { if (!document.hasFocus() && !document.hidden) workAwayLeave(); }, 400));
 window.addEventListener("focus", () => workAwayBack());
+/* an email to Dad the moment a set is handed in (28 Dec 2026): score, questions, active time, effort, focus, screen changes,
+   what went well and what to improve. Sent through FormSubmit for every login, the family login included; an email that cannot go
+   (no internet) waits on this device and goes the next time Study Plus or the planner pages open. */
+function handInMail(e, late){
+  if (!window.FAMMAIL || !e || e.mailed) return; e.mailed = Date.now();
+  const imp = (e.improve || []).map(x => typeof x === "string" ? x : (x.q || "") + (x.right ? " → right answer: " + x.right : "") + (x.given ? " (he said: " + x.given + ")" : "") + (x.fixed ? " [fixed]" : x.unsure ? " [not sure]" : "")).filter(Boolean);
+  const who = FAM ? FAM.name + " (family login)" : (ACCT.name || FIRST);
+  FAMMAIL.send((late ? "Sent late · " : "") + "Study Plus hand-in · " + FIRST + " · " + e.subject + " · " + String(e.topic).split(" · ⏱")[0] + " · " + e.score + "%", {
+    Student: who, Subject: e.subject, "Topic and set": String(e.topic).split(" · ⏱")[0], Level: e.level || "",
+    "Handed in": dubai(e.at || Date.now(), true), Started: e.t0 ? dubai(e.t0, true) : "",
+    Score: e.score + "% (" + e.right + " / " + e.n + " right first time)", Questions: e.n,
+    "Active time": exactDur((e.secs || 0) * 1000), Effort: (e.effort != null ? e.effort + "%" : ""), Focus: (e.focus != null ? e.focus + "%" : ""),
+    "Screen changes": e.awayN ? e.awayN + "× (" + exactDur(e.awayMs || 0) + " off screen)" : "none",
+    "Confident / unsure / needed help": [e.got || 0, e.unsure || 0, e.need || 0].join(" / "), "Hints used": e.hints || 0, "Worked solutions viewed": e.solutions || 0,
+    "Retry of mistakes": e.retry ? "yes · " + (e.fixed || 0) + " fixed" : "no",
+    "What went well": (e.well || []).slice(0, 6).map(q => "• " + q).join("\n") || "–",
+    "What to improve": imp.slice(0, 8).map(q => "• " + q).join("\n") || "nothing: all right first time",
+    "Next time": e.score < 70 ? "Under 70%: this topic comes back for a reassessment, starting with the questions he got wrong" : e.score >= 85 ? "A harder set on this topic" : "A new set at a similar level",
+    Note: late ? "This hand-in was not emailed at the time; sent now that Study Plus has been opened again." : ""
+  });
+  save();
+}
+/* hand-ins from 27 Dec on that were never emailed (the per-session email failed): sent as soon as Study Plus opens */
+function handInCatchUp(){ try { const floor = Date.parse("2026-12-27T00:00:00+04:00"); let n = 0;
+  (DB.reports || []).forEach(e => { if (n < 40 && e && !e.mailed && e.subject && e.n && (e.at || 0) >= floor){ handInMail(e, true); n++; } });
+  (DB.reports || []).forEach(e => { if (e && !e.mailed && (e.at || 0) < floor) e.mailed = 1; }); save(); } catch(err){} }
 /* a pop-up on Dad's phone for every hand-in: score, questions, active time and screen switches */
-function phoneAlert(d){ const t = (window.SP_ALERT || {}).ntfy; if (!t || FAM) return;
+function phoneAlert(d){ const t = (window.SP_ALERT || {}).ntfy; if (!t) return;
   const body = FIRST + " · " + d.subject + ": " + String(d.topic).split(" · ⏱")[0] + "\nScore: " + d.score + "% (" + d.right + " / " + d.n + " right)\nQuestions completed: " + d.n + "\nActive on the work: " + exactDur((d.secs || 0) * 1000) + "\nScreen changes: " + (d.awayN ? d.awayN + "× (" + exactDur(d.awayMs) + " off screen)" : "none");
   try { fetch("https://ntfy.sh/" + t, { method:"POST", body, headers:{ Title: "Submitted: " + FIRST + " · " + d.subject, Tags:"white_check_mark", Priority:"high" }, keepalive:true }).catch(() => {}); } catch(e){} }
 /* ---------- one report per subject study session: every set in the session is gathered, then one email (and one phone alert) is sent at the end ---------- */
@@ -1036,8 +1063,11 @@ function report(s, t, isRetry, r){
     well: A.well.slice(0, 6).map(q => q.slice(0, 120)), improve: A.improve.slice(0, 8).map(x => ({ q: x.q.slice(0, 120), right: String(x.right).slice(0, 80), given: String(x.given).slice(0, 80), unsure: !!x.unsure, fixed: !!x.fixed })),
     hints: Object.values(o.hn || {}).reduce((a, b) => a + b, 0), solutions: Object.values(o.ans || {}).filter(q => q.sol).length,
     totalMs: totals().ms };
-  DB.reports.push(Object.assign({ at: Date.now() }, data)); if (DB.reports.length > 300) DB.reports.shift(); save();
   const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
+  const entry = Object.assign({ at: Date.now() }, data, { t0: timed.t0, awayN: timed.awayN, awayMs: timed.awayMs });
+  DB.reports.push(entry); if (DB.reports.length > 300) DB.reports.shift(); save();
+  handInMail(entry, false);   // the email goes the moment he hands in
+  try { phoneAlert(timed); } catch(e){}
   try { SDC.log("studyplus", ACCT, { study: timed }); } catch(e){}
   aggAdd(timed, sc.ms);   // one email per subject session, not per set (22 Dec 2026)
 }
@@ -1152,6 +1182,7 @@ let READY = false;
   if (VIEW.v === "home" || VIEW.v === "subject" || (pulled && VIEW.v !== "topic")) render();
   if (made.length) toast(`✦ ${made.length} new challenge set${made.length > 1 ? "s are" : " is"} ready for you`);
   else if (pulled) toast("Your saved progress has been loaded");
+  setTimeout(handInCatchUp, 9000);   // waits for the online copy of his progress to load
   try { ppSweep(); if (PPR.monthlyDue(DB, data => { DB.reports.push(Object.assign({ at: Date.now() }, data)); try { SDC.studyReport(ACCT, Object.assign({ student: FIRST, totalMs: totals().ms }, data)); } catch(e){} })) save(); } catch(e){}
   try { spCatchUp(); } catch(e){}
   try { if (!FAM && window.ISLGATE) ISLGATE.guard("MA"); } catch(e){}   // Islamic Studies first (25 Dec 2026)
