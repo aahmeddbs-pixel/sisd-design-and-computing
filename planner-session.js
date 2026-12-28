@@ -17,6 +17,9 @@
   return q&&q.ps>0?q:null;
  }
  function push(title,msg,close){
+  /* pages that ask for it (cfg.mail) also email Dad once, when the session ends */
+  try{if(cfg&&cfg.mail&&window.FAMMAIL&&S&&!S.mailed&&/^(Session complete|Incomplete session|Left the session)/.test(title)){S.mailed=1;save();
+    FAMMAIL.send(title.split(':')[0]+' · '+S.who+' · '+S.pb,{Child:S.who,'Study block':S.pb,Result:title.split(':')[0],'Active time':FAMMAIL.mins(S.active),'Started':FAMMAIL.time(S.t0),'Questions':(S.qn||0)+(S.oq||0)+(S.pq?' (target '+S.pq+')':''),'Score':((S.qn||0)+(S.oq||0))?Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)+'%':'–','Details':msg},close);}}catch(e){}
   const t=cfg&&cfg.ntfy;if(!t)return;const url='https://ntfy.sh/'+t;
   try{if(close&&navigator.sendBeacon){navigator.sendBeacon(url,title+': '+msg);return;}}catch(e){}
   try{fetch(url,{method:'POST',body:msg,headers:{Title:title,Tags:'hourglass',Priority:'high'},keepalive:true}).catch(()=>{});}catch(e){}
