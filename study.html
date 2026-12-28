@@ -9,7 +9,7 @@
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
-<script src="/mental-maths/family-planner/islam-gate.js?v=20261224"></script><script src="planner-session.js?v=20261228a"></script>
+<script src="/mental-maths/family-planner/islam-gate.js?v=20261224"></script><script src="planner-session.js?v=20261228b"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
 <script src="sdc.js?v=20261222sync"></script>
 <script src="study/lang.js?v=20261117fr"></script>
@@ -1000,6 +1000,9 @@ function aggSend(A, P){
     mins: Math.max(1, Math.round(act / 60000)), secs: Math.round(act / 1000), effort: Math.min(100, Math.round(act / 60000 / 25 * 100)), focus: wall ? Math.min(100, Math.round(act / wall * 100)) : 100,
     got: A.got, unsure: A.unsure, need: A.need, retry: false, fixed: A.fixed, well: A.well, improve: A.improve, hints: A.hints, solutions: 0, totalMs: totals().ms, awayN: awN, awayMs: awMs };
   try { SDC.studyReport(ACCT, d); } catch(e){}
+  /* the same review for the slot report emails (what went well, what to improve, what is set for next time) */
+  try { if (!FAM){ const nx = DB.reassess && DB.reassess[A.sid] ? "Reassess " + ((topicOf(A.sid, DB.reassess[A.sid].t) || {}).title || "") + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong" : DB.gapReview && DB.gapReview[A.sid] ? "Gap review on " + ((topicOf(A.sid, DB.gapReview[A.sid].t) || {}).title || "") + " (" + DB.gapReview[A.sid].wrong + " questions wrong this time)" : "";
+    fetch("https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4", { method:"POST", keepalive:true, body: JSON.stringify({ t:"sub", k:"MA", d: new Date((A.t0 || Date.now()) + 4 * 3600000).toISOString().slice(0, 10), g: A.sid, subject: A.subject, i: P && P.pi ? P.pi : "", sid: P ? String(P.t0) : "f" + A.t0, t0: A.t0, at: Date.now(), act, wall, qn: A.n, right: A.right, sc: score, sets: A.sets, topics: A.topics.slice(0, 5), well: (A.well || []).slice(-5).map(x => String(x).slice(0, 120)), improve: (A.improve || []).slice(-6).map(x => String(x).slice(0, 120)), next: nx, aw: [awN, awMs] }) }).catch(() => {}); } } catch(e){}
   /* the same review on the alert channel, so the end-of-day summary can be put together */
   try { const t = (window.SP_ALERT || {}).ntfy; if (t && !FAM) fetch("https://ntfy.sh/" + t, { method:"POST", body: FIRST + " · " + A.subject + " · " + d.topic + " · score " + score + "% (" + A.right + "/" + A.n + ") · well: " + A.well.slice(0, 3).join("; ") + " · develop: " + A.improve.slice(0, 4).map(x => typeof x === "string" ? x : (x.q || x.t || "")).join("; "), headers:{ Title:"Subject review: " + FIRST + " · " + A.subject, Tags:"books", Priority:"default" }, keepalive:true }).catch(() => {}); } catch(e){}
   /* study not started from the planner still counts there: its active minutes go to that subject's slots on that day */

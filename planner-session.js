@@ -28,7 +28,7 @@
  const idleTot=()=>S.idle.reduce((a,x)=>a+x.ms,0);
  const plannedMs=()=>S.ps*60000,minMs=()=>(S.pm||Math.round(S.ps*25/30))*60000;
  const gate=()=>{const minLeft=Math.max(0,minMs()-S.active),ptsLeft=Math.max(0,Math.ceil((S.pq||0)-(S.pts||0)));return{ok:!minLeft&&!ptsLeft,minLeft,ptsLeft};};
- const summary=()=>S?{who:S.who,pb:S.pb,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
+ const summary=()=>S?{who:S.who,pb:S.pb,pi:S.pi,pdy:S.pdy,refl:S.refl||null,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
  /* a finished block that met the time, the questions and 70%+ ticks its slot on the family planner */
  /* a block that met its time and questions ticks its slot on the family planner with the real minutes studied; extra time afterwards is sent too */
  const planTick=upd=>{try{if(!S.pi||!S.pdy)return;if(upd){if(!S.ticked)return;}else{if(S.ticked||!gate().ok)return;S.ticked=1;save();}
@@ -42,7 +42,7 @@
   const vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
   if(vis&&foc&&t-lastAct<=IDLE){S.active+=1000;S.ot=(S.ot||0)+1000;if(S.ot%60000===0){save();planTick(true);}if(S.ot%5000===0)save();ui();}
   return true;}
- const ended=()=>{if(S.sent)return;planTick();S.sent=1;save();try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
+ const ended=()=>{if(S.sent)return;planTick();S.sent=1;S.endAt=now();save();repSend(S.ended);try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
   const longIdle=S.idle.some(x=>x.ms>=LONG_IDLE),longAway=S.away.some(x=>x.ms>=LONG_AWAY)||awayTot()>=LONG_AWAY;
   const engagedOk=S.active>=minMs();
@@ -66,6 +66,42 @@
   m.innerHTML=`<div style="background:#fff;border-top:8px solid ${col};border-radius:16px;max-width:420px;width:100%;padding:22px;text-align:center;font-family:Arial,sans-serif;color:#1B2D4E"><div style="font-size:26px;font-weight:bold;margin-bottom:8px">${title}</div><div style="font-size:15px;line-height:1.45;white-space:pre-line">${body}</div><button style="margin-top:16px;width:100%;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:bold;background:${col};color:#fff">OK</button></div>`;
   m.querySelector('button').onclick=()=>m.remove();document.body.appendChild(m);
  }
+ /* progress notes for the slot report emails: on start, every 2 minutes, at the end and when the page closes */
+ const TOPIC='https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4';
+ const dayOf=ms=>new Date(ms+4*3600000).toISOString().slice(0,10);
+ function repSend(st,close){try{if(!S||!S.pk)return;const q=(S.qn||0)+(S.oq||0),r=(S.right||0)+(S.or||0);
+  const body=JSON.stringify({t:'rep',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',pb:S.pb,src:(cfg&&cfg.src)||location.pathname.split('/')[1]||'',sid:String(S.t0),t0:S.t0,at:now(),act:S.active,wall:now()-S.t0,qn:q,right:r,pq:S.pq||0,pm:Math.round(minMs()/60000),ps:S.ps,
+   aw:[S.away.length,awayTot()],idl:[S.idle.length,idleTot()],st:st||(S.ended||'run'),log:(S.log||[]).slice(-10),refl:S.refl?{l:S.refl.l.slice(0,300),d:S.refl.d.slice(0,300),i:S.refl.i.slice(0,300)}:null});
+  if(close&&navigator.sendBeacon){navigator.sendBeacon(TOPIC,body);return;}fetch(TOPIC,{method:'POST',body,keepalive:true}).catch(()=>{});}catch(e){}}
+ /* the end-of-session reflection: 3 minutes before the end (or at hand-in). Missing it adds 5 minutes to the next day's study */
+ const RMIN=()=>S&&S.pk==='OA'?4:8;
+ const BAD=/^(nothing|none|no|idk|i don'?t know|n\/a|na|not sure|everything|nothing much|it was fine|good|ok|okay)\W*$/i;
+ const rOK=v=>{v=String(v||'').trim();return!BAD.test(v)&&v.split(/\s+/).filter(Boolean).length>=RMIN();};
+ const RG={MA:{l:['What I learned','Name the actual idea, rule or fact, not just the subject. Say it as if you were teaching it.','“I learned that to find the probability of two independent events you multiply them: P(head and 6) = ½ × ⅙ = 1/12.”'],
+   d:['What I found difficult','Pick the exact step or question that went wrong, and say why.','“I found it hard to tell whether two events are independent, so I got questions 4 and 7 wrong.”'],
+   i:['How I’ll improve so it isn’t difficult next time','A specific action you will actually do, and when.','“Next session I’ll redo questions 4 and 7 first, then make a flashcard: independent = one result doesn’t change the other.”']},
+  OA:{l:['What I learned','Say one thing you learned, with an example.','“I learned that 7 × 8 = 56. A trick: 5, 6, 7, 8 → 56 = 7 × 8.”'],
+   d:['What was hard for me','Say which part was tricky.','“The 8 times table was hard, especially 8 × 7.”'],
+   i:['How I will make it easier','Say what you will do to get better.','“I will say the 8 times table 3 times before bed and ask Dad to test me.”']}};
+ function reflectBox(o){o=o||{};const kid=o.kid||(S&&S.pk)||'MA',G=RG[kid==='OA'?'OA':'MA'],min=kid==='OA'?4:8,ok=v=>{v=String(v||'').trim();return!BAD.test(v)&&v.split(/\s+/).filter(Boolean).length>=min;};
+  if(document.getElementById('psRefl'))return;const m=document.createElement('div');m.id='psRefl';m.style.cssText='position:fixed;inset:0;background:rgba(27,45,78,.85);z-index:100001;display:flex;align-items:center;justify-content:center;padding:12px;overflow:auto';
+  const box=k=>`<div style="margin:10px 0;text-align:left"><b style="font-size:15px">${G[k][0]}</b><div style="font-size:12.5px;color:#5E6B7E;margin:2px 0">${G[k][1]}<br><i>Example: ${G[k][2]}</i></div><textarea data-k="${k}" style="width:100%;min-height:62px;border:1.5px solid #B9C3DC;border-radius:9px;padding:8px;font:15px Arial,sans-serif;box-sizing:border-box"></textarea><div data-w="${k}" style="font-size:12px;color:#C0283A"></div></div>`;
+  m.innerHTML=`<div style="background:#fff;border-top:8px solid #C9962B;border-radius:16px;max-width:520px;width:100%;padding:18px 20px;font-family:Arial,sans-serif;color:#1B2D4E;max-height:94vh;overflow:auto">
+   <div style="font-size:22px;font-weight:bold">📝 Reflect on this lesson${o.title?': '+o.title:''}</div>
+   <p style="font-size:14px;margin:6px 0">Thinking about what you learned is how it sticks. Write at least ${min} words in each box, about <b>this</b> lesson. Answers like “nothing” or “it was fine” don’t count.${o.penalty===false?'':' <b>If you don’t reflect, 5 minutes are added to tomorrow’s study.</b>'}</p>
+   ${box('l')}${box('d')}${box('i')}<button id="psRok" style="width:100%;border:0;border-radius:12px;padding:13px;font:bold 16px Arial;background:#1E8A55;color:#fff;margin-top:6px">Save my reflection</button></div>`;
+  document.body.appendChild(m);
+  m.querySelector('#psRok').onclick=()=>{const v={};let good=true;m.querySelectorAll('textarea').forEach(t=>{v[t.dataset.k]=t.value.trim();const w=m.querySelector('[data-w="'+t.dataset.k+'"]');
+    if(!ok(t.value)){good=false;w.textContent=BAD.test(t.value.trim())?'Be specific: what exactly? Use the example to help you.':'Write a little more (at least '+min+' words).';}else w.textContent='';});
+   if(!good)return;m.remove();o.onDone&&o.onDone({l:v.l,d:v.d,i:v.i,at:Date.now()});};}
+ function reflected(r){if(!S)return;S.refl=r;save();repSend(S.ended||'run');try{fetch(TOPIC,{method:'POST',body:JSON.stringify({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:1,at:now()}),keepalive:true}).catch(()=>{});}catch(e){}
+  modal('✅ Reflection saved','Well done, '+S.who+'. That is how learning sticks.','#1E8A55');}
+ function askReflect(){if(!S||S.refl||document.getElementById('psRefl')||document.getElementById('psRwarn'))return;S.rAsked=S.rAsked||now();save();
+  const w=document.createElement('div');w.id='psRwarn';w.style.cssText='position:fixed;inset:0;background:rgba(27,45,78,.75);z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px';
+  w.innerHTML=`<div style="background:#fff;border-top:8px solid #C0283A;border-radius:16px;max-width:420px;width:100%;padding:22px;text-align:center;font-family:Arial,sans-serif;color:#1B2D4E"><div style="font-size:24px;font-weight:bold">⚠️ Time to reflect</div><p style="font-size:15px;line-height:1.45">You must reflect on this lesson before the session ends: what you learned, what you found difficult, and how you will improve.<br><b>No reflection = 5 extra minutes of study tomorrow.</b></p><button style="width:100%;border:0;border-radius:12px;padding:13px;font:bold 16px Arial;background:#1B2D4E;color:#fff">Reflect now</button></div>`;
+  w.querySelector('button').onclick=()=>{w.remove();reflectBox({kid:S.pk,title:S.pb,onDone:reflected});};document.body.appendChild(w);}
+ function noReflect(close){if(!S||S.refl||S.rMiss)return;S.rMiss=1;save();const b=JSON.stringify({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:0,at:now()});
+  try{if(close&&navigator.sendBeacon)navigator.sendBeacon(TOPIC,b);else fetch(TOPIC,{method:'POST',body:b,keepalive:true}).catch(()=>{});}catch(e){}}
  function endIdle(){if(S.idleAt){const ms=now()-S.idleAt;S.idle.push({at:S.idleAt,ms});S.idleAt=null;save();}}
  function leave(){if(!S||S.ended||S.awayAt)return;S.awayAt=now();save();}
  function back(){if(!S||!S.awayAt)return;const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});lastAct=now();save();ui();}
@@ -77,7 +113,11 @@
   ended();
  }
  function step(){
-  if(!S)return;if(S.ended){overtime(now());return;}const t=now(),vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
+  if(!S)return;
+  if(now()-(S.lastRep||0)>120000&&(!S.ended||now()-(S.endAt||0)<900000)){S.lastRep=now();repSend();}
+  if(!S.refl&&!S.rMiss){const left=Math.min(plannedMs()-S.active,plannedMs()-(now()-S.t0));if(left<=180000||S.doneAt||S.ended)askReflect();
+   if(S.ended&&S.rAsked&&now()-Math.max(S.rAsked,S.endAt||0)>180000)noReflect();}
+  if(S.ended){overtime(now());return;}const t=now(),vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
   let speaking=false;try{speaking=window.speechSynthesis&&speechSynthesis.speaking;}catch(e){}
   if(speaking||(vis&&document.activeElement&&document.activeElement.tagName==='IFRAME'))lastAct=t; // listening to Read to me, or watching an embedded video
   if(vis&&foc&&!S.awayAt){
@@ -99,9 +139,10 @@
    document.addEventListener('visibilitychange',()=>{document.hidden?leave():back();});
    window.addEventListener('blur',()=>setTimeout(()=>{const a=document.activeElement;if(!document.hasFocus()&&!(a&&a.tagName==='IFRAME')&&!document.hidden)leave();},400));
    window.addEventListener('focus',back);
-   window.addEventListener('pagehide',()=>{if(S&&S.ended==='done'&&S.ticked&&S.ot&&!S.otEnd){save();planTick(true);}if(!S||S.ended)return;save();push('Left the session: '+S.who,stats()+'\nClosed or left the page with '+clock(Math.max(0,plannedMs()-(now()-S.t0)))+' still to go.',true);});
-   clearInterval(tick);tick=setInterval(step,1000);ui();
+   window.addEventListener('pagehide',()=>{if(S){repSend(S.ended||'closed',true);if(S.rAsked||S.ended)noReflect(true);}if(S&&S.ended==='done'&&S.ticked&&S.ot&&!S.otEnd){save();planTick(true);}if(!S||S.ended)return;save();push('Left the session: '+S.who,stats()+'\nClosed or left the page with '+clock(Math.max(0,plannedMs()-(now()-S.t0)))+' still to go.',true);});
+   clearInterval(tick);tick=setInterval(step,1000);ui();if(!S.lastRep){S.lastRep=now();repSend('start');}
   },
+  reflectBox,
   active(){return !!S&&!S.ended;},
   kind(){return S&&S.pc;},
   gate(){return S?gate():{ok:true};},
@@ -111,7 +152,7 @@
   more(o){if(!S||S.ended!=='done'||!S.ticked||S.otEnd||(o.subj&&S.gk&&o.subj!==S.gk))return;S.oq=(S.oq||0)+(+o.qn||0);S.or=(S.or||0)+(+o.right||0);save();planTick(true);},
   notice(t,b,c){modal(t,b,c||'#1B2D4E');},
   // a piece of work handed in: adds its questions (pts: weighted by difficulty); returns true when the whole session is complete
-  work(o){if(!S||S.ended)return true;S.qn=(S.qn||0)+(+o.qn||0);S.right=(S.right||0)+(+o.right||0);S.pts=(S.pts||0)+(+o.pts||(+o.qn||0));save();ui();
+  work(o){if(!S||S.ended)return true;if(o.what)S.log=(S.log||[]).concat([String(o.what).slice(0,80)]).slice(-12);S.qn=(S.qn||0)+(+o.qn||0);S.right=(S.right||0)+(+o.right||0);S.pts=(S.pts||0)+(+o.pts||(+o.qn||0));save();ui();
    const g=gate();if(!g.ok)return false;endIdle();S.doneAt=now();S.what=String(o.what||'').slice(0,120);S.ended=verdict().complete?'done':'inc';save();ui();
    if(S.ended==='done'){modal('✅ Handed in','Well done, '+S.who+'.\nActive on the task: '+dur(S.active)+' · '+S.qn+' questions.','#1E8A55');push('Submitted: '+S.who,stats());}
    else{modal('⛔ Incomplete session','You were off the task for too long, so this does not count as completed.','#C0283A');push('Incomplete session: '+S.who,stats());}
