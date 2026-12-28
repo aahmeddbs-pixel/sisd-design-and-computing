@@ -19,10 +19,12 @@
  function push(title,msg,close){
   /* pages that ask for it (cfg.mail) also email Dad once, when the session ends */
   try{if(cfg&&cfg.mail&&window.FAMMAIL&&S&&!S.mailed&&/^(Session complete|Incomplete session|Left the session)/.test(title)){S.mailed=1;save();
-    FAMMAIL.send(title.split(':')[0]+' · '+S.who+' · '+S.pb,{Child:S.who,'Study block':S.pb,Result:title.split(':')[0],'Active time':FAMMAIL.mins(S.active),'Started':FAMMAIL.time(S.t0),'Questions':(S.qn||0)+(S.oq||0)+(S.pq?' (target '+S.pq+')':''),'Score':((S.qn||0)+(S.oq||0))?Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)+'%':'–','Details':msg},close);}}catch(e){}
-  const t=cfg&&cfg.ntfy;if(!t)return;const url='https://ntfy.sh/'+t;
-  try{if(close&&navigator.sendBeacon){navigator.sendBeacon(url,title+': '+msg);return;}}catch(e){}
-  try{fetch(url,{method:'POST',body:msg,headers:{Title:title,Tags:'hourglass',Priority:'high'},keepalive:true}).catch(()=>{});}catch(e){}
+    FAMMAIL.send(title.split(':')[0]+' · '+S.who+' · '+S.pb,{Child:S.who,'Study block':S.pb,Result:title.split(':')[0],'Active time':FAMMAIL.mins(S.active),'Started':FAMMAIL.time(S.t0),'Questions':(S.qn||0)+(S.oq||0)+(S.pq?' (target '+S.pq+')':''),'Score':((S.qn||0)+(S.oq||0))?Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)+'%':'–','Details':msg,
+      'What was done':(S.log||[]).slice(-12).map(x=>'• '+x).join('\n')||'',
+      'What went well':[gate().ok?'Met the planned time and questions':'',S.away.length?'':'Stayed on the screen the whole time',S.idle.length?'':'Kept working without long pauses',((S.qn||0)+(S.oq||0))&&Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)>=80?'High score: '+Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)+'%':''].filter(Boolean).map(x=>'• '+x).join('\n')||'• Started the session',
+      'What to improve':[gate().ok?'':'Reach '+Math.round(minMs()/60000)+' active minutes'+(S.pq?' and '+S.pq+' questions':'')+' next time',S.away.length?'Stay on the work: left the screen '+S.away.length+'× ('+dur(awayTot())+')':'',S.idle.length?'Keep going without long pauses ('+S.idle.length+'× not engaging)':'',((S.qn||0)+(S.oq||0))&&Math.round(((S.right||0)+(S.or||0))/((S.qn||0)+(S.oq||0))*100)<70?'Under 70%: go over the questions that went wrong':''].filter(Boolean).map(x=>'• '+x).join('\n')||'• Keep this up',
+      'Reflection':S.refl?'Learned: '+S.refl.l+'\nDifficult: '+S.refl.d+'\nWill improve: '+S.refl.i:'due in the last minutes of the session'},close,{kid:S.pk==='OA'?'OA':'MA',title:S.pb});}}catch(e){}
+  /* 28 Dec 2026: no more phone alerts through ntfy.sh */
  }
  const awayTot=()=>S.away.reduce((a,x)=>a+x.ms,0)+(S.awayAt?now()-S.awayAt:0);
  const idleTot=()=>S.idle.reduce((a,x)=>a+x.ms,0);
@@ -33,7 +35,7 @@
  /* a block that met its time and questions ticks its slot on the family planner with the real minutes studied; extra time afterwards is sent too */
  const planTick=upd=>{try{if(!S.pi||!S.pdy)return;if(upd){if(!S.ticked)return;}else{if(S.ticked||!gate().ok)return;S.ticked=1;save();}
   const q=(S.qn||0)+(S.oq||0),sc=q?Math.round(((S.right||0)+(S.or||0))/q*100):0;
-  fetch('https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4',{method:'POST',body:JSON.stringify({k:S.pk,d:S.pdy,i:S.pi,sid:String(S.t0),m:Math.round(S.active/60000),q,sc,at:now()}),keepalive:true}).catch(()=>{});}catch(e){}};
+  window.FAMNET&&FAMNET.tick({k:S.pk,d:S.pdy,i:S.pi,sid:String(S.t0),m:Math.round(S.active/60000),q,sc,at:now()});}catch(e){}};   // through the planner's own Google script (28 Dec 2026)
  const otMax=()=>S.ps*2*60000;   // extra time keeps counting after the session is complete, up to double the block
  function overtime(t){
   if(S.ended!=='done'||!S.ticked||S.otEnd)return false;
@@ -66,13 +68,8 @@
   m.innerHTML=`<div style="background:#fff;border-top:8px solid ${col};border-radius:16px;max-width:420px;width:100%;padding:22px;text-align:center;font-family:Arial,sans-serif;color:#1B2D4E"><div style="font-size:26px;font-weight:bold;margin-bottom:8px">${title}</div><div style="font-size:15px;line-height:1.45;white-space:pre-line">${body}</div><button style="margin-top:16px;width:100%;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:bold;background:${col};color:#fff">OK</button></div>`;
   m.querySelector('button').onclick=()=>m.remove();document.body.appendChild(m);
  }
- /* progress notes for the slot report emails: on start, every 2 minutes, at the end and when the page closes */
- const TOPIC='https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4';
  const dayOf=ms=>new Date(ms+4*3600000).toISOString().slice(0,10);
- function repSend(st,close){try{if(!S||!S.pk)return;const q=(S.qn||0)+(S.oq||0),r=(S.right||0)+(S.or||0);
-  const body=JSON.stringify({t:'rep',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',pb:S.pb,src:(cfg&&cfg.src)||location.pathname.split('/')[1]||'',sid:String(S.t0),t0:S.t0,at:now(),act:S.active,wall:now()-S.t0,qn:q,right:r,pq:S.pq||0,pm:Math.round(minMs()/60000),ps:S.ps,
-   aw:[S.away.length,awayTot()],idl:[S.idle.length,idleTot()],st:st||(S.ended||'run'),log:(S.log||[]).slice(-10),refl:S.refl?{l:S.refl.l.slice(0,300),d:S.refl.d.slice(0,300),i:S.refl.i.slice(0,300)}:null});
-  if(close&&navigator.sendBeacon){navigator.sendBeacon(TOPIC,body);return;}fetch(TOPIC,{method:'POST',body,keepalive:true}).catch(()=>{});}catch(e){}}
+ function repSend(){}   // the slot report emails were retired with ntfy.sh (28 Dec 2026)
  /* the end-of-session reflection: 3 minutes before the end (or at hand-in). Missing it adds 5 minutes to the next day's study */
  const RMIN=()=>S&&S.pk==='OA'?4:8;
  const BAD=/^(nothing|none|no|idk|i don'?t know|n\/a|na|not sure|everything|nothing much|it was fine|good|ok|okay)\W*$/i;
@@ -94,14 +91,14 @@
   m.querySelector('#psRok').onclick=()=>{const v={};let good=true;m.querySelectorAll('textarea').forEach(t=>{v[t.dataset.k]=t.value.trim();const w=m.querySelector('[data-w="'+t.dataset.k+'"]');
     if(!ok(t.value)){good=false;w.textContent=BAD.test(t.value.trim())?'Be specific: what exactly? Use the example to help you.':'Write a little more (at least '+min+' words).';}else w.textContent='';});
    if(!good)return;m.remove();o.onDone&&o.onDone({l:v.l,d:v.d,i:v.i,at:Date.now()});};}
- function reflected(r){if(!S)return;S.refl=r;save();repSend(S.ended||'run');try{fetch(TOPIC,{method:'POST',body:JSON.stringify({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:1,at:now()}),keepalive:true}).catch(()=>{});}catch(e){}
+ function reflected(r){if(!S)return;S.refl=r;save();repSend(S.ended||'run');try{window.FAMNET&&FAMNET.tick({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:1,at:now()});}catch(e){}
   modal('✅ Reflection saved','Well done, '+S.who+'. That is how learning sticks.','#1E8A55');}
  function askReflect(){if(!S||S.refl||document.getElementById('psRefl')||document.getElementById('psRwarn'))return;S.rAsked=S.rAsked||now();save();
   const w=document.createElement('div');w.id='psRwarn';w.style.cssText='position:fixed;inset:0;background:rgba(27,45,78,.75);z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px';
   w.innerHTML=`<div style="background:#fff;border-top:8px solid #C0283A;border-radius:16px;max-width:420px;width:100%;padding:22px;text-align:center;font-family:Arial,sans-serif;color:#1B2D4E"><div style="font-size:24px;font-weight:bold">⚠️ Time to reflect</div><p style="font-size:15px;line-height:1.45">You must reflect on this lesson before the session ends: what you learned, what you found difficult, and how you will improve.<br><b>No reflection = 5 extra minutes of study tomorrow.</b></p><button style="width:100%;border:0;border-radius:12px;padding:13px;font:bold 16px Arial;background:#1B2D4E;color:#fff">Reflect now</button></div>`;
   w.querySelector('button').onclick=()=>{w.remove();reflectBox({kid:S.pk,title:S.pb,onDone:reflected});};document.body.appendChild(w);}
- function noReflect(close){if(!S||S.refl||S.rMiss)return;S.rMiss=1;save();const b=JSON.stringify({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:0,at:now()});
-  try{if(close&&navigator.sendBeacon)navigator.sendBeacon(TOPIC,b);else fetch(TOPIC,{method:'POST',body:b,keepalive:true}).catch(()=>{});}catch(e){}}
+ function noReflect(close){if(!S||S.refl||S.rMiss)return;S.rMiss=1;save();
+  try{window.FAMNET&&FAMNET.tick({t:'rfl',k:S.pk,d:S.pdy||dayOf(S.t0),i:S.pi||'',sid:String(S.t0),ok:0,at:now()},close);}catch(e){}}
  function endIdle(){if(S.idleAt){const ms=now()-S.idleAt;S.idle.push({at:S.idleAt,ms});S.idleAt=null;save();}}
  function leave(){if(!S||S.ended||S.awayAt)return;S.awayAt=now();save();}
  function back(){if(!S||!S.awayAt)return;const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});lastAct=now();save();ui();}

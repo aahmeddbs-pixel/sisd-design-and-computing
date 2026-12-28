@@ -9,9 +9,9 @@
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
-<script src="/mental-maths/family-planner/islam-gate.js?v=20261224"></script><script src="planner-session.js?v=20261228b"></script>
+<script src="/mental-maths/family-planner/islam-gate.js?v=20261228"></script><script src="planner-session.js?v=20261228c"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
-<script src="/mental-maths/family-planner/famail.js?v=2"></script>
+<script src="/mental-maths/family-planner/famail.js?v=3"></script>
 <script src="sdc.js?v=20261222sync"></script>
 <script src="study/lang.js?v=20261117fr"></script>
 <script src="seal-core.js?v=20261125a"></script>
@@ -1017,7 +1017,7 @@ function handInMail(e, late){
     "What to improve": imp.slice(0, 8).map(q => "• " + q).join("\n") || "nothing: all right first time",
     "Next time": e.score < 70 ? "Under 70%: this topic comes back for a reassessment, starting with the questions he got wrong" : e.score >= 85 ? "A harder set on this topic" : "A new set at a similar level",
     Note: late ? "This hand-in was not emailed at the time; sent now that Study Plus has been opened again." : ""
-  });
+  }, false, { kid: "MA", title: "Study Plus " + e.subject + ": " + String(e.topic).split(" · ⏱")[0] });
   save();
 }
 /* hand-ins from 27 Dec on that were never emailed (the per-session email failed): sent as soon as Study Plus opens */
@@ -1025,9 +1025,7 @@ function handInCatchUp(){ try { const floor = Date.parse("2026-12-27T00:00:00+04
   (DB.reports || []).forEach(e => { if (n < 40 && e && !e.mailed && e.subject && e.n && (e.at || 0) >= floor){ handInMail(e, true); n++; } });
   (DB.reports || []).forEach(e => { if (e && !e.mailed && (e.at || 0) < floor) e.mailed = 1; }); save(); } catch(err){} }
 /* a pop-up on Dad's phone for every hand-in: score, questions, active time and screen switches */
-function phoneAlert(d){ const t = (window.SP_ALERT || {}).ntfy; if (!t) return;
-  const body = FIRST + " · " + d.subject + ": " + String(d.topic).split(" · ⏱")[0] + "\nScore: " + d.score + "% (" + d.right + " / " + d.n + " right)\nQuestions completed: " + d.n + "\nActive on the work: " + exactDur((d.secs || 0) * 1000) + "\nScreen changes: " + (d.awayN ? d.awayN + "× (" + exactDur(d.awayMs) + " off screen)" : "none");
-  try { fetch("https://ntfy.sh/" + t, { method:"POST", body, headers:{ Title: "Submitted: " + FIRST + " · " + d.subject, Tags:"white_check_mark", Priority:"high" }, keepalive:true }).catch(() => {}); } catch(e){} }
+function phoneAlert(d){}   // phone alerts through ntfy.sh retired (28 Dec 2026): every hand-in is emailed instead
 /* ---------- one report per subject study session: every set in the session is gathered, then one email (and one phone alert) is sent at the end ---------- */
 const AGG_KEY = "sp_sessagg";
 const aggGet = () => { try { return JSON.parse(localStorage.getItem(AGG_KEY) || "null"); } catch(e){ return null; } };
@@ -1058,14 +1056,9 @@ function aggSend(A, P){
     mins: Math.max(1, Math.round(act / 60000)), secs: Math.round(act / 1000), effort: Math.min(100, Math.round(act / 60000 / 25 * 100)), focus: wall ? Math.min(100, Math.round(act / wall * 100)) : 100,
     got: A.got, unsure: A.unsure, need: A.need, retry: false, fixed: A.fixed, well: A.well, improve: A.improve, hints: A.hints, solutions: 0, totalMs: totals().ms, awayN: awN, awayMs: awMs };
   try { SDC.studyReport(ACCT, d); } catch(e){}
-  /* the same review for the slot report emails (what went well, what to improve, what is set for next time) */
-  try { if (!FAM){ const nx = DB.reassess && DB.reassess[A.sid] ? "Reassess " + ((topicOf(A.sid, DB.reassess[A.sid].t) || {}).title || "") + " (" + DB.reassess[A.sid].score + "%), starting with the questions he got wrong" : DB.gapReview && DB.gapReview[A.sid] ? "Gap review on " + ((topicOf(A.sid, DB.gapReview[A.sid].t) || {}).title || "") + " (" + DB.gapReview[A.sid].wrong + " questions wrong this time)" : "";
-    fetch("https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4", { method:"POST", keepalive:true, body: JSON.stringify({ t:"sub", k:"MA", d: new Date((A.t0 || Date.now()) + 4 * 3600000).toISOString().slice(0, 10), g: A.sid, subject: A.subject, i: P && P.pi ? P.pi : "", sid: P ? String(P.t0) : "f" + A.t0, t0: A.t0, at: Date.now(), act, wall, qn: A.n, right: A.right, sc: score, sets: A.sets, topics: A.topics.slice(0, 5), well: (A.well || []).slice(-5).map(x => String(x).slice(0, 120)), improve: (A.improve || []).slice(-6).map(x => String(x).slice(0, 120)), next: nx, aw: [awN, awMs] }) }).catch(() => {}); } } catch(e){}
-  /* the same review on the alert channel, so the end-of-day summary can be put together */
-  try { const t = (window.SP_ALERT || {}).ntfy; if (t && !FAM) fetch("https://ntfy.sh/" + t, { method:"POST", body: FIRST + " · " + A.subject + " · " + d.topic + " · score " + score + "% (" + A.right + "/" + A.n + ") · well: " + A.well.slice(0, 3).join("; ") + " · develop: " + A.improve.slice(0, 4).map(x => typeof x === "string" ? x : (x.q || x.t || "")).join("; "), headers:{ Title:"Subject review: " + FIRST + " · " + A.subject, Tags:"books", Priority:"default" }, keepalive:true }).catch(() => {}); } catch(e){}
   /* study not started from the planner still counts there: its active minutes go to that subject's slots on that day */
   try { if (!FAM && String(A.id).startsWith("free|") && A.ms >= 60000){ const dy = new Date((A.t0 || Date.now()) + 4 * 3600000).toISOString().slice(0, 10);
-    fetch("https://ntfy.sh/sisd-plan-ticks-7f3a9c21e4", { method:"POST", body: JSON.stringify({ k:"MA", d: dy, g: A.sid, sid: "f" + A.t0, m: Math.round(A.ms / 60000), q: A.n, sc: score, at: Date.now() }), keepalive:true }).catch(() => {}); } } catch(e){}
+    window.FAMNET && FAMNET.tick({ k:"MA", d: dy, g: A.sid, sid: "f" + A.t0, m: Math.round(A.ms / 60000), q: A.n, sc: score, at: Date.now() }); } } catch(e){}   // through the planner's own Google script (28 Dec 2026)
   aggPut(null);
 }
 /* catch-up: sets handed in from 24 Dec 2026 before the report fix were never reported. Send one review per subject per day, once, and give the planner their minutes */
@@ -1199,7 +1192,7 @@ setTimeout(function(){ let g = null; try { g = sessionStorage.getItem("sp_goto")
   const gr = !FAM && !ra && DB.gapReview && DB.gapReview[gs]; if (gr && gr.t !== gt && topicOf(gs, gr.t)){ gr.next = gt; gt = gr.t; try { buildRound(gs, gt); save(); } catch(e){} setTimeout(() => { try { PSESS.notice("Gap review first", "Last time you got " + gr.wrong + " questions wrong on " + topicOf(gs, gr.t).title + ". This first set goes over them. Then you move on to today's topic.", "#1B2D4E"); } catch(e){} }, 600); }
   try { if (S[gs] && topicOf(gs, gt)) openTopic(gs, gt); else if (S[gs]) go({ v:"subject", s:gs }); } catch(e){ go({ v:"home" }); } }, 0);
 /* a study block from the family planner: track active on-screen engagement for its time */
-try { window.PSESS && PSESS.init({ who: FIRST, subj: () => VIEW && VIEW.s, ntfy: (window.SP_ALERT || {}).ntfy, onEnd: P => { const id = "plan|" + P.pd + "|" + P.pb, A = aggGet();
+try { window.PSESS && PSESS.init({ who: FIRST, subj: () => VIEW && VIEW.s, onEnd: P => { const id = "plan|" + P.pd + "|" + P.pb, A = aggGet();
   aggSend(A && A.id === id ? A : { who: FIRST, id, sid: "", subject: P.pb, strand: "", topics: [], sets: 0, right: 0, n: 0, ms: 0, awayN: 0, awayMs: 0, t0: P.t0, last: Date.now(), well: [], improve: [], hints: 0, fixed: 0, got: 0, unsure: 0, need: 0 }, P); } }); } catch(e){}
 try { if (!FAM){ aggSweep(); setInterval(aggSweep, 60000); } } catch(e){}
 let READY = false;
@@ -1447,12 +1440,7 @@ function ppLockBox(k, live){
 }
 const ppAwayMins = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + String(s % 60).padStart(2, "0") + " s"; };
 function ppAwayP(){ const P = ppOpen; return P && VIEW && VIEW.v === "paper" && P.stage === "write" ? P : null; }
-function ppAlert(title, msg, close){
-  const topic = window.SP_ALERT && SP_ALERT.ntfy; if (!topic) return;
-  const url = "https://ntfy.sh/" + topic;
-  try { if (close && navigator.sendBeacon){ navigator.sendBeacon(url, title + ": " + msg); return; } } catch(e){}
-  try { fetch(url, { method:"POST", body: msg, headers: { Title: title, Tags: "warning", Priority: "high" }, keepalive: true }).catch(() => {}); } catch(e){}
-}
+function ppAlert(title, msg, close){}   // retired with ntfy.sh (28 Dec 2026); the paper's report shows every time he left the screen
 function ppAwayLeave(how){
   const P = ppAwayP(); if (!P || P.awayAt || ppDialog) return;
   const q = ppCurQ; P.awayAt = Date.now(); P.awayQ = q ? q.n : 0; P.awayHow = how; save();
