@@ -261,22 +261,53 @@ const Cloud = (() => {
   async function init(){ if (!(window.crypto && crypto.subtle) || !SDC.sendRow || !SDC.rows) { show("local"); return false; }
     try { const L = await secrets(); for (const s of L) C.ids.push(await idFor(s)); } catch(e){}
     C.on = C.ids.length > 0; show(C.on ? "loading" : "local"); return C.on; }
-  /* newest complete copy under each ID (big copies are split into parts) */
+  /* 28 Dec 2026: to stop the sync sheets filling so fast, a full copy ("s1") is saved only now and then; in between,
+     only what changed is saved ("d1": changed topics, new reports, and the small pilot / reassess / gap-review records).
+     Loading puts every complete copy and change found together, each topic keeping its newest version. */
+  const LK = "sp_cloudlast_v1", FULL_EVERY = 15, FULL_MS = 24 * 3600000;
+  const lastGet = id => { try { return (JSON.parse(localStorage.getItem(LK) || "{}") || {})[id] || null; } catch(e){ return null; } };
+  const lastPut = (id, v) => { try { const a = JSON.parse(localStorage.getItem(LK) || "{}") || {}; a[id] = v; localStorage.setItem(LK, JSON.stringify(a)); } catch(e){} };
+  function fold(acc, R){
+    if (!R) return acc; acc = acc || { v:1, updatedAt:0, topics:{}, reports:[], pilot:null, reassess:{}, gapReview:{} };
+    Object.keys(R.topics || {}).forEach(k => { const a = acc.topics[k], b = R.topics[k]; if (b && (!a || (b.u || 0) >= (a.u || 0))) acc.topics[k] = b; });
+    const have = new Set(acc.reports.map(r => r.at + "|" + r.tid + "|" + (r.round || 1)));
+    (R.reports || []).forEach(r => { const k = r.at + "|" + r.tid + "|" + (r.round || 1); if (!have.has(k)){ have.add(k); acc.reports.push(r); } });
+    if ((R.updatedAt || 0) >= (acc.updatedAt || 0)){ if (R.pilot) acc.pilot = R.pilot; if (R.reassess) acc.reassess = R.reassess; if (R.gapReview) acc.gapReview = R.gapReview; }
+    acc.updatedAt = Math.max(acc.updatedAt || 0, R.updatedAt || 0); return acc; }
+  async function pullOne(c, many){ let rows = []; try { rows = await SDC.rows("Y", c.id, many); } catch(e){ return { acc:null, full:false }; }
+    const sets = {}; rows.forEach(r => { const p = String(r.text).split("."); if (p.length !== 5 || (p[0] !== "s1" && p[0] !== "d1")) return;
+      const key = p[0] + p[1], g = sets[key] = sets[key] || { kind:p[0], ver:+p[1], n:+p[3], parts:{} }; g.parts[+p[2]] = p[4]; });
+    const done = Object.values(sets).filter(g => Object.keys(g.parts).length === g.n).sort((a, b) => a.ver - b.ver);
+    let acc = null, full = false;
+    for (const g of done){ try { acc = fold(acc, await open(c.key, Array.from({ length:g.n }, (_, i) => g.parts[i]).join(""))); if (g.kind === "s1") full = true; } catch(e){} }
+    return { acc, full }; }
   async function pull(){ const got = [];
-    for (const c of C.ids){ let rows = []; try { rows = await SDC.rows("Y", c.id, 40); } catch(e){ continue; }
-      const sets = {}; rows.forEach(r => { const p = String(r.text).split("."); if (p.length !== 5 || p[0] !== "s1") return; const v = p[1], g = sets[v] = sets[v] || { n:+p[3], parts:{} }; g.parts[+p[2]] = p[4]; });
-      const vers = Object.keys(sets).sort((a, b) => +b - +a);
-      for (const v of vers){ const g = sets[v]; if (Object.keys(g.parts).length !== g.n) continue;
-        try { got.push(await open(c.key, Array.from({ length:g.n }, (_, i) => g.parts[i]).join(""))); break; } catch(e){} } }
+    for (const c of C.ids){ let r = await pullOne(c, 60); if (!r.full) r = await pullOne(c, 250);   // no full copy among the newest rows: look further back
+      if (r.acc) got.push(r.acc); }
     return got; }
   async function push(){ if (!C.on || C.busy) return C.busy; clearTimeout(C.timer); C.timer = null; C.first = 0;
     if ((DB.updatedAt || 0) <= C.pushedAt) { show(navigator.onLine === false ? "offline" : "saved"); return; }
-    const at = DB.updatedAt;
-    C.busy = (async () => { try { show("saving");
-      const text = await seal(C.ids[0].key, JSON.stringify({ v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot, reassess:DB.reassess, gapReview:DB.gapReview }));
+    const at = DB.updatedAt, id = C.ids[0].id;
+    C.busy = (async () => { await null;   // let C.busy be set before this can finish (a save with nothing new ends at once)
+      try {
+      const L = lastGet(id), pj = JSON.stringify(DB.pilot || null), rj = JSON.stringify(DB.reassess || {}), gj = JSON.stringify(DB.gapReview || {});
+      const maxU = Object.values(DB.topics).reduce((m, o) => Math.max(m, (o && o.u) || 0), 0), maxR = DB.reports.reduce((m, r) => Math.max(m, r.at || 0), 0);
+      const full = !L || (L.n || 0) >= FULL_EVERY || Date.now() - (L.fullAt || 0) > FULL_MS;
+      let body, kind;
+      if (full){ kind = "s1"; body = { v:1, updatedAt:at, topics:DB.topics, reports:DB.reports.slice(-60), pilot:DB.pilot, reassess:DB.reassess, gapReview:DB.gapReview }; }
+      else {
+        const topics = {}; Object.keys(DB.topics).forEach(k => { const o = DB.topics[k]; if (o && (o.u || 0) > (L.u || 0)) topics[k] = o; });
+        const reports = DB.reports.filter(r => (r.at || 0) > (L.r || 0));
+        const extra = pj !== L.pj || rj !== L.rj || gj !== L.gj;
+        if (!Object.keys(topics).length && !reports.length && !extra){ C.pushedAt = at; show(navigator.onLine === false ? "offline" : "saved"); return; }   // nothing that matters changed: nothing is written
+        kind = "d1"; body = { v:1, updatedAt:at, topics, reports, pilot: pj !== L.pj ? DB.pilot : null, reassess: rj !== L.rj ? DB.reassess : null, gapReview: gj !== L.gj ? DB.gapReview : null };
+      }
+      show("saving");
+      const text = await seal(C.ids[0].key, JSON.stringify(body));
       const ver = String(Date.now()), parts = []; for (let i = 0; i < text.length; i += 30000) parts.push(text.slice(i, i + 30000));
-      parts.forEach((p, i) => SDC.sendRow("Y", C.ids[0].id, ["s1", ver, i, parts.length, p].join(".")));
+      parts.forEach((p, i) => SDC.sendRow("Y", id, [kind, ver, i, parts.length, p].join(".")));
       try { SDC.flush(); } catch(e){}
+      lastPut(id, { u:Math.max(maxU, (L && L.u) || 0), r:Math.max(maxR, (L && L.r) || 0), pj, rj, gj, n: full ? 0 : ((L.n || 0) + 1), fullAt: full ? Date.now() : L.fullAt });
       C.pushedAt = at; show(navigator.onLine === false ? "offline" : "saved");
     } catch(e){ show("offline"); } finally { C.busy = null; } })();
     return C.busy; }
