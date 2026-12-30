@@ -33,16 +33,19 @@
  const summary=()=>S?{who:S.who,pb:S.pb,pi:S.pi,pdy:S.pdy,refl:S.refl||null,pd:S.pd,ended:S.ended,active:S.active,wall:(S.doneAt||now())-S.t0,t0:S.t0,awayN:S.away.length,awayMs:awayTot(),idleN:S.idle.length,idleMs:idleTot(),qn:S.qn||0,right:S.right||0,pq:S.pq||0,minMs:minMs(),maxMin:S.ps,text:stats()}:null;
  /* a finished block that met the time, the questions and 70%+ ticks its slot on the family planner */
  /* a block that met its time and questions ticks its slot on the family planner with the real minutes studied; extra time afterwards is sent too */
- const planTick=upd=>{try{if(!S.pi||!S.pdy)return;if(upd){if(!S.ticked)return;}else{if(S.ticked||!gate().ok)return;S.ticked=1;save();}
-  const q=(S.qn||0)+(S.oq||0),sc=q?Math.round(((S.right||0)+(S.or||0))/q*100):0;
-  window.FAMNET&&FAMNET.tick({k:S.pk,d:S.pdy,i:S.pi,sid:String(S.t0),m:Math.round(S.active/60000),q,sc,at:now()});}catch(e){}};   // through the planner's own Google script (28 Dec 2026)
+ /* 30 Dec 2026: EVERY session reports to the planner, finished or not, late or not: at the start, every 5 active minutes,
+    at the end and when the page closes. ok:1 only once the block's time and questions are met; the planner works out make-up and penalties. */
+ const planTick=(upd,closing)=>{try{if(!S||!S.pi||!S.pdy)return;
+  const m=Math.round(S.active/60000),q=(S.qn||0)+(S.oq||0),sc=q?Math.round(((S.right||0)+(S.or||0))/q*100):0,ok=gate().ok?1:0;
+  const sig=m+'|'+q+'|'+ok;if(S.tsig===sig&&!closing)return;S.tsig=sig;if(ok)S.ticked=1;save();
+  window.FAMNET&&FAMNET.tick({k:S.pk,d:S.pdy,i:S.pi,sid:String(S.t0),m,q,sc,ok,at:now()},closing);}catch(e){}};
  const otMax=()=>S.ps*2*60000;   // extra time keeps counting after the session is complete, up to double the block
  function overtime(t){
   if(S.ended!=='done'||!S.ticked||S.otEnd)return false;
   if(S.active>=otMax()||t-S.t0>=otMax()+1800000){S.otEnd=1;save();planTick(true);ui();return false;}
   try{if(cfg.subj&&S.gk&&cfg.subj()!==S.gk)return false;}catch(e){}   // only while still on the same subject
   const vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
-  if(vis&&foc&&t-lastAct<=IDLE){S.active+=1000;S.ot=(S.ot||0)+1000;if(S.ot%60000===0){save();planTick(true);}if(S.ot%5000===0)save();ui();}
+  if(vis&&foc&&t-lastAct<=IDLE){S.active+=1000;S.ot=(S.ot||0)+1000;if(S.ot%300000===0){save();planTick(true);}if(S.ot%5000===0)save();ui();}
   return true;}
  const ended=()=>{if(S.sent)return;planTick();S.sent=1;S.endAt=now();save();repSend(S.ended);try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
@@ -119,7 +122,7 @@
   if(speaking||(vis&&document.activeElement&&document.activeElement.tagName==='IFRAME'))lastAct=t; // listening to Read to me, or watching an embedded video
   if(vis&&foc&&!S.awayAt){
    if(t-lastAct>IDLE){if(!S.idleAt)S.idleAt=lastAct+IDLE;}
-   else{if(S.idleAt)endIdle();S.active+=1000;}
+   else{if(S.idleAt)endIdle();S.active+=1000;if(S.active%300000===0)planTick();}
   }
   if(S.pc==='lesson'&&!S.doneAt&&S.active>=minMs()){S.doneAt=t;S.what='lesson';S.ended='done';save();ui();modal('⏰ Time is up!','Well done, '+S.who+'. You stayed on task for '+dur(S.active)+'.','#1E8A55');push('Session complete: '+S.who,stats());ended();return;}
   if(S.active>=plannedMs()||t-S.t0>=plannedMs()+1800000)finish();   // most active time reached, or far too long on the clock
@@ -145,14 +148,14 @@
    cfg=o||{};const q=req();if(!q)return;
    const id=[q.pk,q.pd,q.pb].join('|');let old=load();
    S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,pi:q.pi,pdy:q.pdy,pk:q.pk,gk:q.gk,ot:0,oq:0,or:0,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,pst:(q.pst>=0?q.pst:-1),t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
-   lateMail();
+   lateMail();planTick();   // the planner sees the start straight away
    if(S.awayAt){const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});}
    save();
    ['keydown','pointerdown','pointermove','input','change','wheel','touchstart','scroll'].forEach(ev=>window.addEventListener(ev,()=>{lastAct=now();},{capture:true,passive:true}));
    document.addEventListener('visibilitychange',()=>{document.hidden?leave():back();});
    window.addEventListener('blur',()=>setTimeout(()=>{const a=document.activeElement;if(!document.hasFocus()&&!(a&&a.tagName==='IFRAME')&&!document.hidden)leave();},400));
    window.addEventListener('focus',back);
-   window.addEventListener('pagehide',()=>{if(S){repSend(S.ended||'closed',true);if(S.rAsked||S.ended)noReflect(true);}if(S&&S.ended==='done'&&S.ticked&&S.ot&&!S.otEnd){save();planTick(true);}if(!S||S.ended)return;save();push('Left the session: '+S.who,stats()+'\nClosed or left the page with '+clock(Math.max(0,plannedMs()-(now()-S.t0)))+' still to go.',true);});
+   window.addEventListener('pagehide',()=>{if(S){repSend(S.ended||'closed',true);if(S.rAsked||S.ended)noReflect(true);}if(S){save();planTick(true,true);}if(!S||S.ended)return;save();push('Left the session: '+S.who,stats()+'\nClosed or left the page with '+clock(Math.max(0,plannedMs()-(now()-S.t0)))+' still to go.',true);});
    clearInterval(tick);tick=setInterval(step,1000);ui();if(!S.lastRep){S.lastRep=now();repSend('start');}
   },
   reflectBox,
