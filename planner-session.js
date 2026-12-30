@@ -12,7 +12,7 @@
  const load=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'null');}catch(e){return null;}};
  const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
  function req(){ // the session asked for by the planner link (kept for this tab, so a sign-in in between does not lose it)
-  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pi:u.get('pi')||'',pdy:u.get('pdy')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz',gk:((location.hash.match(/go=([^/&]+)/)||[])[1]||'')};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
+  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pi:u.get('pi')||'',pdy:u.get('pdy')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz',pst:u.get('pst')===null?-1:+u.get('pst'),gk:((location.hash.match(/go=([^/&]+)/)||[])[1]||'')};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
   if(!q){try{q=JSON.parse(sessionStorage.getItem('psess_req')||'null');}catch(e){}}
   return q&&q.ps>0?q:null;
  }
@@ -125,11 +125,27 @@
   if(S.active>=plannedMs()||t-S.t0>=plannedMs()+1800000)finish();   // most active time reached, or far too long on the clock
   if(S.active%5000===0)save();ui();
  }
+ /* 30 Dec 2026: a session started after its set time emails everyone on the list straight away (once per block per day) */
+ const hm=m=>{m=Math.round(m);const h=Math.floor(m/60)%24,mm=m%60;return (h%12||12)+':'+pad(mm)+(h<12?' am':' pm');};
+ function lateMail(){try{
+  if(!S||S.lateSent||!(S.pst>=0)||!S.pdy||!window.FAMMAIL)return;
+  const d=new Date(S.t0),day=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());if(day!==S.pdy)return;
+  const sm=d.getHours()*60+d.getMinutes(),late=sm-S.pst;if(late<=2)return;
+  const key='plate_'+S.pk+'_'+S.pdy+'_'+S.pi;S.lateSent=1;save();try{if(localStorage.getItem(key))return;localStorage.setItem(key,'1');}catch(e){}
+  FAMMAIL.send('Late start · '+S.who+' · '+S.pb+' · '+late+' min late',{
+   Child:S.who,'Study block':S.pb,'Set start time':hm(S.pst),'Actual start':hm(sm),'Started late by':late+' min',
+   'Late penalty':'10 min of make-up study, taken from today\'s playtime',
+   'Make-up owed so far':'10 min. The block still needs its full '+S.ps+' min; any of it not studied is added to the make-up when the session ends.',
+   'How the planner changes':'The make-up block appears in today\'s playtime by itself within a minute. Anything that does not fit today moves to tomorrow.',
+   'Valid reason?':'Only Dad can excuse a late start, on the planner. If he does, the 10 minutes come off; otherwise the make-up stays.'},
+   'Start on time next session so no playtime is lost.',{kid:S.pk==='OA'?'OA':'MA',title:'Late start: '+S.pb,id:'late_'+S.pk+'_'+S.pdy+'_'+S.pi});
+ }catch(e){}}
  window.PSESS={
   init(o){
    cfg=o||{};const q=req();if(!q)return;
    const id=[q.pk,q.pd,q.pb].join('|');let old=load();
-   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,pi:q.pi,pdy:q.pdy,pk:q.pk,gk:q.gk,ot:0,oq:0,or:0,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
+   S=old&&old.id===id?old:{id,who:cfg.who||'Student',pb:q.pb,pd:q.pd,pi:q.pi,pdy:q.pdy,pk:q.pk,gk:q.gk,ot:0,oq:0,or:0,ps:q.ps,pm:q.pm,pq:q.pq,pts:0,qn:0,right:0,pc:q.pc,pst:(q.pst>=0?q.pst:-1),t0:now(),active:0,away:[],idle:[],awayAt:null,idleAt:null,doneAt:0,what:'',ended:null,sent:0};
+   lateMail();
    if(S.awayAt){const ms=now()-S.awayAt;S.awayAt=null;if(ms>=1500)S.away.push({at:now()-ms,ms});}
    save();
    ['keydown','pointerdown','pointermove','input','change','wheel','touchstart','scroll'].forEach(ev=>window.addEventListener(ev,()=>{lastAct=now();},{capture:true,passive:true}));
