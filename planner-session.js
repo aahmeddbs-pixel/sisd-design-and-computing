@@ -12,7 +12,7 @@
  const load=()=>{try{return JSON.parse(sessionStorage.getItem(KEY)||'null');}catch(e){return null;}};
  const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
  function req(){ // the session asked for by the planner link (kept for this tab, so a sign-in in between does not lose it)
-  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pi:u.get('pi')||'',pdy:u.get('pdy')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz',pst:u.get('pst')===null?-1:+u.get('pst'),gk:((location.hash.match(/go=([^/&]+)/)||[])[1]||'')};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
+  let q=null;try{const u=new URLSearchParams(location.search);if(u.get('ps')){q={ps:+u.get('ps'),pm:+(u.get('pm')||0),pq:+(u.get('pq')||0),pb:u.get('pb')||'Study block',pd:u.get('pd')||'',pi:u.get('pi')||'',pdy:u.get('pdy')||'',pk:u.get('pk')||'',pc:u.get('pc')||'quiz',pst:u.get('pst')===null?-1:+u.get('pst'),gk:((location.hash.match(/go=([^/&]+)/)||[])[1]||(()=>{try{return (sessionStorage.getItem('sp_goto')||'').split('/')[0]}catch(e){return ''}})()||'')};sessionStorage.setItem('psess_req',JSON.stringify(q));}}catch(e){}
   if(!q){try{q=JSON.parse(sessionStorage.getItem('psess_req')||'null');}catch(e){}}
   return q&&q.ps>0?q:null;
  }

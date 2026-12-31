@@ -9,8 +9,8 @@
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script>/* a link like study.html#go=maths/integers opens that topic (kept for this tab until it opens) */try{var gm=location.hash.match(/^#go=([a-z]+\/[A-Za-z0-9_-]+)/);if(gm){sessionStorage.setItem("sp_goto",gm[1]);history.replaceState(null,"",location.pathname+location.search);}}catch(e){}</script>
-<script src="/mental-maths/family-planner/islam-gate.js?v=20261230a"></script><script src="planner-session.js?v=20261230b"></script>
-<script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it */try{var pq=new URLSearchParams(location.search);if(pq.get("ps"))sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz"}));}catch(e){}</script>
+<script src="/mental-maths/family-planner/islam-gate.js?v=20261230a"></script><script src="planner-session.js?v=20261231a"></script>
+<script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it. 31 Dec 2026: ALL of it, incl. the planner block (pi), day (pdy) and set start time (pst); without them the planner never heard about the session */try{var pq=new URLSearchParams(location.search);if(pq.get("ps")){var gk=((sessionStorage.getItem("sp_goto")||"").split("/")[0])||"";sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pm:+(pq.get("pm")||0),pq:+(pq.get("pq")||0),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pi:pq.get("pi")||"",pdy:pq.get("pdy")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz",pst:pq.get("pst")===null?-1:+pq.get("pst"),gk:gk}));}}catch(e){}</script>
 <script src="/mental-maths/family-planner/famail.js?v=4"></script>
 <script src="sdc.js?v=20261231b"></script>
 <script src="study/lang.js?v=20261231b"></script>
@@ -775,7 +775,8 @@ function renderTopic(){
   if ($("ppGo")) $("ppGo").onclick = () => { save(); openPaper(s, t); };
   wireAnswer(task);
   if (prev && prev.checked !== false) showAfter(s, t, r, i, task, prev, !!retry, list, pos);
-  else { $("checkBtn").onclick = () => check(s, t, r, i, task, !!retry, list, pos); armHints(s, t, r, i, task, !!retry, list, pos); }
+  else { try { const oo = run(s, t, r).o, kk = (retry ? "r" : "") + i; oo.sh = oo.sh || {}; if (!oo.sh[kk]) oo.sh[kk] = Date.now(); } catch(e){}   // 31 Dec 2026: thinking time per question
+    $("checkBtn").onclick = () => check(s, t, r, i, task, !!retry, list, pos); armHints(s, t, r, i, task, !!retry, list, pos); }
   if (prev && prev.checked !== false) paintHintsDone(o, i, s, t, task);
 }
 /* options appear in a shuffled order that stays the same for this student and task (the right answer isn't always first);
@@ -803,6 +804,7 @@ function check(s, t, r, i, task, isRetry, list, pos){
   if (task.k === "num" && m.bad) return toast("Type a number, for example 12, -3.5 or twelve");
   stopHints(); if ($("hintBtn")) $("hintBtn").remove();
   const o = run(s, t, r).o, rec = { g: pick, ok: m.ok, accent: !!m.accent, typo: !!m.typo, meaning: !!m.meaning, part: !!m.part, h: hintsUsed(o, i), at: Date.now() };
+  try { const st = o.sh && o.sh[(isRetry ? "r" : "") + i]; if (st) rec.th = Math.min(900, Math.round((Date.now() - st) / 1000)); } catch(e){}
   if (m.ok && !rec.h && !isRetry && !o.ans[i] && window.PPR && PPR.earnPractice(DB)) toast("✦ +1 hint point for past papers (you have " + PPR.wallet(DB).pts + ")");
   if (isRetry){ o.retry = o.retry || {}; o.retry[i] = rec; } else { o.ans[i] = rec; o.i = i; }
   save(); showAfter(s, t, r, i, task, rec, isRetry, list, pos); explain(task, rec, S[s].rtl);
@@ -876,19 +878,26 @@ function rangeHint(task){ if (task.prob){ const v = +task.a, lo = Math.max(0, Ma
   const v = +task.a, w = Math.max(1, Math.abs(v) * 0.25), nice = x => Math.abs(x) >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
   let lo = nice(v - w * (0.4 + (Math.abs(Math.round(v * 7)) % 5) / 10)), hi = nice(v + w * (0.4 + (Math.abs(Math.round(v * 3)) % 5) / 10)); if (lo === v) lo = nice(v - w); if (hi === v) hi = nice(v + w);
   return `Check your working: the answer is between ${String(lo).replace("-", "−")} and ${String(hi).replace("-", "−")}.`; }
+/* 31 Dec 2026: at most 5 hints in a whole subject session (every set of it together) */
+const SESSION_HINTS = 5;
+function sessHints(s, t, r){ let n = 0; try { const o = run(s, t, r).o; n += Object.values(o.hn || {}).reduce((a, b) => a + b, 0); const A = aggGet(), sid = planned() || "free|" + s; if (A && A.who === FIRST && A.id === sid && Date.now() - A.last <= 20 * 60000) n += A.hints || 0; } catch(e){} return n; }
+function hintsLeft(s, t, r){ return Math.max(0, SESSION_HINTS - sessHints(s, t, r)); }
 function hintKey(s, t, r, i){ return s + "/" + t + "/" + r + "/" + i; }
 function hintsUsed(o, i){ return (o.hn && o.hn[i]) || 0; }
 function stopHints(){ clearTimeout(hintT); hintT = null; }
 function paintHints(s, t, r, i, task){
   const o = run(s, t, r).o, n = hintsUsed(o, i), H = hintsFor(s, t, task), box = $("hintBox"), btn = $("hintBtn"); if (!box || !btn) return;
   box.innerHTML = H.slice(0, n).map((h, k) => `<div class="hint"><b>💡 Hint ${k + 1} of ${HINTS_MAX}</b><br><span dir="auto">${esc(h)}</span></div>`).join("");
-  btn.textContent = n >= HINTS_MAX ? "📖 Show the solution" : `💡 Hint (${HINTS_MAX - n} left)`;
+  const sl = hintsLeft(s, t, r);
+  btn.textContent = n >= HINTS_MAX ? "📖 Show the solution" : sl <= 0 ? "No hints left this session (5 used)" : `💡 Hint (${Math.min(HINTS_MAX - n, sl)} left)`;
+  btn.disabled = n < HINTS_MAX && sl <= 0;
 }
 function armHints(s, t, r, i, task, isRetry, list, pos){
   stopHints(); HS = { k: hintKey(s, t, r, i) };
   const btn = $("hintBtn"); if (!btn) return;
   paintHints(s, t, r, i, task);
   btn.onclick = () => askHint(s, t, r, i, task, isRetry, list, pos, true);
+  if (hintsUsed(run(s, t, r).o, i) < HINTS_MAX && hintsLeft(s, t, r) <= 0) return;   // no hints left this session: no offers either, he has to think
   const wait = HINT_WAIT[task.k] || 50000, mine = HS.k;
   const tick = () => { hintT = setTimeout(() => {
     if (!HS || HS.k !== mine || !$("hintBtn")) return;
@@ -900,6 +909,7 @@ function armHints(s, t, r, i, task, isRetry, list, pos){
 function askHint(s, t, r, i, task, isRetry, list, pos, asked){
   stopHints();
   const o = run(s, t, r).o, n = hintsUsed(o, i), sol = n >= HINTS_MAX;
+  if (!sol && hintsLeft(s, t, r) <= 0){ paintHints(s, t, r, i, task); return toast("No hints left: you have used all " + SESSION_HINTS + " for this session. Think it through."); }
   const give = () => { closeModal();
     if (sol) return showSolution(s, t, r, i, task, isRetry, list, pos);
     o.hn = o.hn || {}; o.hn[i] = n + 1; save(); paintHints(s, t, r, i, task); try { $("hintBox").lastElementChild.scrollIntoView({ behavior:"smooth", block:"nearest" }); } catch(e){}
@@ -1044,7 +1054,7 @@ function aggAdd(d, ms){
   const top = String(d.topic).split(" · ")[0]; if (!A.topics.includes(top)) A.topics.push(top); A.tid = d.tid;
   A.sets++; A.right += d.right || 0; A.n += d.n || 0; A.ms += ms || 0; A.awayN += d.awayN || 0; A.awayMs += d.awayMs || 0; A.last = Date.now();
   A.got += d.got || 0; A.unsure += d.unsure || 0; A.need += d.need || 0; A.hints += d.hints || 0; A.fixed += d.fixed || 0;
-  A.well = A.well.concat(d.well || []).slice(-8); A.improve = A.improve.concat(d.improve || []).slice(-10);
+  A.well = A.well.concat(d.well || []).slice(-8); A.improve = A.improve.concat(d.improve || []).slice(-10); A.qt = (A.qt || []).concat(d.qt || []).slice(-60);
   aggPut(A);
 }
 function aggSend(A, P, closing){
@@ -1069,6 +1079,14 @@ function aggSend(A, P, closing){
     window.FAMNET && FAMNET.tick({ k:"MA", d: dy, g: A.sid, sid: "f" + A.t0, m: Math.round(A.ms / 60000), q: A.n, sc: score, at: Date.now() }); } } catch(e){}   // through the planner's own Google script (28 Dec 2026)
   aggPut(null);
 }
+/* 31 Dec 2026: is he thinking or leaning on hints, and how long he takes on each question */
+function hintVerdict(A){ const L = A.qt || [], n = L.length || A.n || 0, h = A.hints || 0; if (!n) return "–";
+  const wh = L.filter(q => q.h > 0).length, okAfter = L.filter(q => q.h > 0 && q.ok).length, per = Math.round(h / n * 10) / 10;
+  const v = per >= 1 ? "TOO MANY: he is using hints instead of thinking" : per >= 0.5 ? "Too many: aim for a hint on fewer than 1 in 4 questions" : per >= 0.25 ? "A few: OK, but think first" : "Fine: mostly thinking for himself";
+  return v + " (" + h + " hints on " + n + " questions, " + per + " per question; " + wh + " questions had a hint, " + okAfter + " of them right only after it)"; }
+function thinkList(A){ const L = (A.qt || []).filter(q => q.s != null); if (!L.length) return "–";
+  const avg = Math.round(L.reduce((a, q) => a + q.s, 0) / L.length), fast = L.filter(q => q.s < 5).length;
+  return "Average " + avg + " s per question" + (fast ? "; " + fast + " answered in under 5 s (guessing?)" : "") + "\n" + L.map((q, k) => (k + 1) + ". " + q.s + " s · " + (q.h ? q.h + " hint" + (q.h > 1 ? "s" : "") : "no hint") + " · " + (q.ok ? "✓" : "✗") + " · " + q.q).join("\n"); }
 function sessionMail(A, P, x, closing){
   if (!window.FAMMAIL || !A || A.mailed) return; A.mailed = 1;
   try { localStorage.setItem("sp_lastmail", JSON.stringify({ id: A.id, at: Date.now() })); } catch(e){}
@@ -1086,7 +1104,7 @@ function sessionMail(A, P, x, closing){
     "Sets handed in": A.sets, Questions: A.n + (P && P.pq ? " (target " + P.pq + ")" : ""), Score: A.n ? x.score + "% (" + A.right + " / " + A.n + " right first time)" : "–",
     "Active time": exactDur(x.act) + (P ? " (needed " + Math.round(P.minMs / 60000) + " min)" : ""), "Total time": exactDur(x.wall), Effort: effort + "%", Focus: focus + "%",
     "Screen changes": x.awN ? x.awN + "× (" + exactDur(x.awMs) + " off screen)" : "none", "Not engaging": P && P.idleN ? P.idleN + "× (" + exactDur(P.idleMs) + ")" : (P ? "none" : ""),
-    "Started – ended": dubai((P && P.t0) || A.t0, true) + " – " + dubai(Date.now(), false), "Confident / unsure / needed help": [A.got || 0, A.unsure || 0, A.need || 0].join(" / "), "Hints used": A.hints || 0,
+    "Started – ended": dubai((P && P.t0) || A.t0, true) + " – " + dubai(Date.now(), false), "Confident / unsure / needed help": [A.got || 0, A.unsure || 0, A.need || 0].join(" / "), "Hints used": A.hints || 0, "Hints: thinking or relying on them?": hintVerdict(A), "Thinking time per question": thinkList(A),
     "What went well": well.map(q => "• " + q).join("\n") || "• Started the session",
     "What to improve": improve.map(q => "• " + q).join("\n") || "• Nothing: all right first time. Keep it up",
     "Next time": nx, Reflection: P && P.refl ? "Learned: " + P.refl.l + "\nDifficult: " + P.refl.d + "\nWill improve: " + P.refl.i : (P ? "due at the end of the session" : ""),
@@ -1120,7 +1138,8 @@ function report(s, t, isRetry, r){
     well: A.well.slice(0, 6).map(q => q.slice(0, 120)), improve: A.improve.slice(0, 8).map(x => ({ q: x.q.slice(0, 120), right: String(x.right).slice(0, 80), given: String(x.given).slice(0, 80), unsure: !!x.unsure, fixed: !!x.fixed })),
     hints: Object.values(o.hn || {}).reduce((a, b) => a + b, 0), solutions: Object.values(o.ans || {}).filter(q => q.sol).length,
     totalMs: totals().ms };
-  const timed = Object.assign({}, data, { topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
+  const qt = []; try { X.tasks.forEach((task, i) => { const a = o.ans && o.ans[i]; if (a) qt.push({ q: String(task.q || "").replace(/\s+/g, " ").slice(0, 60), s: a.th == null ? null : a.th, h: a.h || 0, ok: !!a.ok }); }); } catch(e){}
+  const timed = Object.assign({}, data, { qt, topic: data.topic + " · " + timingLine(sc.ms, o.t0, o.away), t0: o.t0 || 0, awayN: (o.away || []).length, awayMs: (o.away || []).reduce((a, x) => a + x.ms, 0) });
   const entry = Object.assign({ at: Date.now() }, data, { t0: timed.t0, awayN: timed.awayN, awayMs: timed.awayMs });
   DB.reports.push(entry); if (DB.reports.length > 300) DB.reports.shift(); save();
   try { phoneAlert(timed); } catch(e){}
