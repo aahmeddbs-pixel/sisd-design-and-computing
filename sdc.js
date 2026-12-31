@@ -811,29 +811,68 @@ async function resetDone(r){
   if (!VERIFY.url || offline()) return false;
   try { const x = await jsonp({ a:"notify", k:"reset-done", e:normEmail(r.email), n:String(r.name || "").slice(0, 80), c:r.course || "design", s:String(r.secret || "") }, 20000); return !!(x && x.ok); } catch(e){ return false; }
 }
-/* forgotten avatar name: the student's name, grade and teacher go to the teacher's dashboard ("Avatar requests").
-   No email address is asked for or used: the teacher sends the avatar name from their own Outlook. */
+/* forgotten avatar name (31 Dec 2026): the student asks here and waits. The request goes to the teacher's dashboard; when the
+   teacher presses Approve, the avatar name appears on THIS screen only: it is locked with a key made in this browser tab.
+   No email address is asked for or sent. The number lets the teacher check that the student in front of them is the one asking. */
+const AVQ = "sdc_avreq";
+async function openApproval(q, text){
+  const o = await verify(text); if (!o || o.k !== "AVR:" + q.id || !o.x) return null;
+  const me = await crypto.subtle.importKey("jwk", q.jwk, { name:"ECDH", namedCurve:"P-256" }, false, ["deriveKey"]), pub = await crypto.subtle.importKey("jwk", { kty:"EC", crv:"P-256", x:o.x, y:o.y, ext:true }, { name:"ECDH", namedCurve:"P-256" }, false, []);
+  const k = await crypto.subtle.deriveKey({ name:"ECDH", public:pub }, me, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv:d64(o.iv) }, k, d64(o.ct))));
+}
+async function sealApproval(q, data){   // staff dashboard: q = the request's id and public key
+  const ec = { name:"ECDH", namedCurve:"P-256" }, eph = await crypto.subtle.generateKey(ec, true, ["deriveKey"]), e = await crypto.subtle.exportKey("jwk", eph.publicKey), iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await crypto.subtle.deriveKey({ name:"ECDH", public: await crypto.subtle.importKey("jwk", { kty:"EC", crv:"P-256", x:q.x, y:q.y, ext:true }, ec, false, []) }, eph.privateKey, { name:"AES-GCM", length:256 }, false, ["encrypt"]);
+  return { k:"AVR:" + q.id, x:e.x, y:e.y, iv:e64(iv), ct:e64(new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, k, TE.encode(JSON.stringify(data))))), at:Date.now() };
+}
 async function avatarDialog(o){
   o = o || {}; const c = o.course === "it" ? "it" : o.course === "cs" ? "cs" : "design", h = t => String(t == null ? "" : t).replace(/[&<>"]/g, x => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[x]));
+  if (document.getElementById("avAsk")) return;
+  let wait = null; try { wait = JSON.parse(sessionStorage.getItem(AVQ) || "null"); if (wait && Date.now() - wait.at > 2 * 3600000) wait = null; } catch(e){}
+  if (o.resume && !wait) return;
+  const bg = document.createElement("div"), fs = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #C9D1E0;border-radius:10px;margin-top:4px;background:#fff;color:#16223A", lb = "display:block;font-weight:700;font-size:14px;margin-bottom:10px", b1 = "background:#DC2B3E;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer", b2 = "background:#EEF1F7;color:#1B2D4E;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer";
+  bg.id = "avAsk"; bg.style.cssText = "position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:Arial,Helvetica,sans-serif";
+  const box = x => { bg.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Forgot your avatar name" style="background:#fff;color:#16223A;border-radius:16px;max-width:440px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.3);max-height:92vh;overflow:auto">${x}</div>`; }, q = x => bg.querySelector(x);
+  document.body.appendChild(bg);
+  const drop = () => { try { sessionStorage.removeItem(AVQ); } catch(e){} };
+  const waiting = r => {
+    box(`<div style="text-align:center"><h2 style="margin:0 0 6px;font-size:22px">⏳ Waiting for ${h(r.teacher)}</h2><p style="margin:0 0 6px;font-size:15px">Your request has been sent. Tell your teacher your number:</p><div style="font-size:46px;font-weight:900;color:#DC2B3E;letter-spacing:.08em">${h(r.code)}</div>
+      <p style="margin:6px 0 14px;font-size:15px"><b>Keep this page open.</b> Your avatar name appears here as soon as your teacher approves.</p><button type="button" id="avX" style="${b2}">Cancel</button></div>`);
+    q("#avX").onclick = () => { drop(); bg.remove(); };
+    const look = async () => { if (!bg.isConnected) return; let R = []; try { R = await rows("AVR", r.id, 3); } catch(e){}
+      for (const x of R){ let d = null; try { d = await openApproval(r, x.text); } catch(e){} if (!d) continue; drop(); return show(d); }
+      setTimeout(look, 5000); };
+    setTimeout(look, 3000);
+  };
+  const show = d => {
+    if (d.a) box(`<div style="text-align:center"><h2 style="margin:0 0 4px;font-size:22px">✅ Your teacher approved</h2><p style="margin:0;color:#5B6782;font-weight:700">Your avatar name is</p><div class="notranslate" translate="no" id="avShown" style="font-size:34px;font-weight:900;color:#DC2B3E;margin:4px 0 8px">${h((window.Avatar ? Avatar.icon(d.a) + " " : "") + d.a)}</div><p style="margin:0 0 14px;font-size:15px">Sign in with this name and your avatar password. Forgot the password too? Ask your teacher to reset your PIN or password.</p><button type="button" id="avX" style="${b1}">OK, I'll remember it</button></div>`);
+    else box(`<div style="text-align:center"><h2 style="margin:0 0 6px;font-size:22px">You don't have an avatar yet</h2><p style="margin:0 0 14px;font-size:15px">Sign in the way you usually do. You will be given an avatar name straight after.</p><button type="button" id="avX" style="${b1}">OK</button></div>`);
+    q("#avX").onclick = () => { bg.remove(); try { if (d.a && o.onName) o.onName(d.a); } catch(e){} }; q("#avX").focus();
+  };
+  if (wait) return waiting(wait);
   let names = BASE_TEACHERS.slice(); try { (await teacherNames()).forEach(n => { if (!names.some(x => sameTeacher(x, n))) names.push(n); }); } catch(e){}
-  const bg = document.createElement("div"), fs = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #C9D1E0;border-radius:10px;margin-top:4px;background:#fff;color:#16223A", lb = "display:block;font-weight:700;font-size:14px;margin-bottom:10px";
-  bg.style.cssText = "position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
-  bg.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Forgot your avatar name" style="background:#fff;color:#16223A;border-radius:16px;max-width:440px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.3);font-family:inherit;max-height:92vh;overflow:auto">
-    <h2 style="margin:0 0 6px;font-size:22px">🦊 Forgot your avatar name?</h2>
-    <p style="margin:0 0 14px;color:#5B6782;font-size:14px">Ask your teacher here. They will send it to your school email themselves, or tell you in class.</p>
-    <label style="${lb}">Your full name<input id="avName" autocomplete="name" style="${fs}" placeholder="First and last name" value="${h(o.name || "")}"></label>
+  box(`<h2 style="margin:0 0 6px;font-size:22px">🦊 Forgot your avatar name?</h2>
+    <p style="margin:0 0 14px;color:#5B6782;font-size:14px">Ask your teacher here. When they approve, your avatar name appears on this screen.</p>
+    <label style="${lb}">Your full name<input id="avName" autocomplete="off" style="${fs}" placeholder="First and last name" value="${h(o.name || "")}"></label>
     <label style="${lb}">Your grade<select id="avGrade" style="${fs}"><option value="">Choose</option>${[6,7,8,9,10,11,12].map(g => `<option value="${g}">Grade ${g}</option>`).join("")}</select></label>
     <label style="${lb}">Your teacher<select id="avTeacher" style="${fs}"><option value="">Choose</option>${names.map(n => `<option${o.teacher && sameTeacher(o.teacher, n) ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>
     <div id="avMsg" role="status" style="font-size:14px;margin-bottom:10px"></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="avGo" style="background:#DC2B3E;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">Ask my teacher</button><button type="button" id="avX" style="background:#EEF1F7;color:#1B2D4E;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer">Close</button></div></div>`;
-  document.body.appendChild(bg);
-  const q = x => bg.querySelector(x), say = (t, ok) => { q("#avMsg").innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:${ok ? "#E7F6EE" : "#FDECEE"};color:${ok ? "#14633C" : "#9B1C2C"}">${t}</div>`; };
-  q("#avX").onclick = () => bg.remove(); bg.onclick = e => { if (e.target === bg) bg.remove(); }; q("#avName").focus();
-  q("#avGo").onclick = () => {
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="avGo" style="${b1}">Ask my teacher</button><button type="button" id="avX" style="${b2}">Close</button></div>`);
+  const say = t => { q("#avMsg").innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:#FDECEE;color:#9B1C2C">${t}</div>`; };
+  q("#avX").onclick = () => bg.remove(); q("#avName").focus();
+  q("#avGo").onclick = async () => {
     const name = q("#avName").value.trim().replace(/\s+/g, " ").slice(0, 80), grade = q("#avGrade").value, teacher = q("#avTeacher").value;
     if (name.split(" ").length < 2) return say("Type your first and last name."); if (!grade) return say("Choose your grade."); if (!teacher) return say("Choose your teacher.");
-    log("avatarrequest", { name, email:"", course:c, grade, teacher }); try { flush(); } catch(e){}
-    say("<b>Request sent.</b> Your teacher will give you your avatar name.", true); q("#avGo").remove(); q("#avX").textContent = "OK";
+    q("#avGo").disabled = true;
+    try {
+      const kp = await crypto.subtle.generateKey({ name:"ECDH", namedCurve:"P-256" }, true, ["deriveKey"]), pub = await crypto.subtle.exportKey("jwk", kp.publicKey), rnd = crypto.getRandomValues(new Uint8Array(18));
+      const r = { id:[...rnd.slice(0, 16)].map(v => v.toString(16).padStart(2, "0")).join(""), code:String(10 + (rnd[16] * 256 + rnd[17]) % 90), jwk:await crypto.subtle.exportKey("jwk", kp.privateKey), teacher, at:Date.now() };
+      try { sessionStorage.setItem(AVQ, JSON.stringify(r)); } catch(e){}
+      if (!window.PPSync || !PPSync.sealForStaff) throw new Error("sync");
+      sendRow("AVQ", String(Date.now()), await PPSync.sealForStaff({ n:name, g:grade, t:teacher, c, id:r.id, x:pub.x, y:pub.y, code:r.code })); try { flush(); } catch(e){}   // locked: only the staff dashboard can read it
+      waiting(r);
+    } catch(e){ q("#avGo").disabled = false; say("That didn't send. Check the internet connection and try again."); }
   };
 }
 async function forgotDialog(o){
@@ -1840,7 +1879,7 @@ const watch = (() => {
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
 return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, nameCode, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
-  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, avatarDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
+  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, avatarDialog, sealApproval, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
 /* ---------- Readable everywhere: light mode, dark mode, any screen ----------

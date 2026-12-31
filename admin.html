@@ -9,12 +9,12 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
-<script src="/python-pathways/pp-sync.js?v=20261231av"></script>
+<script src="/python-pathways/pp-sync.js?v=20261231c1"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261231aw"></script>
+<script src="sdc.js?v=20261231c1"></script>
 <script src="staff-pw.js?v=20261231a"></script>
-<script src="avatar.js?v=20261231b"></script>
-<script src="/python-pathways/game-dev-data.js?v=20261207sa"></script>
+<script src="avatar.js?v=20261231c1"></script>
+<script src="/python-pathways/game-dev-data.js?v=20261231h"></script>
 <style>
 :root{
   --navy:#1B2D4E; --navy-d:#101d35; --red:#DC2B3E; --bg:#F3F5F9; --card:#fff; --ink:#16223A; --muted:#5B6782; --line:#D8DEEA; --soft:#E9EDF5;
@@ -1315,7 +1315,7 @@ function renderStudents(){
   $("stTbl").querySelectorAll("[data-av]").forEach(b => b.onclick = async () => {
     if (b.dataset.shown){ delete b.dataset.shown; b.textContent = "🦊 Avatar"; return; }
     const s = list[+b.dataset.av]; b.disabled = true; b.textContent = "Opening…";
-    try { const o = await avatarOf(s); b.dataset.shown = "1"; b.innerHTML = o ? Avatar.icon(o.a) + " <b>" + esc(o.a) + "</b>" + (o.ok ? "" : " ⚠️ not confirmed") : "No avatar yet"; b.title = "Click to hide"; if (o && o.ok) avatarNote(s, o.a); }
+    try { const o = await avatarOf(s); b.dataset.shown = "1"; b.innerHTML = o ? Avatar.icon(o.a) + " <b>" + esc(o.a) + "</b>" + (o.ok ? "" : " ⚠️ not confirmed") : "No avatar yet"; b.title = "Click to hide"; }
     catch(e){ b.textContent = "🦊 Avatar"; toast(e.message === "keys" ? "Sign out and sign in again to open avatar names." : "The avatar list couldn't be read. Check the internet connection."); }
     b.disabled = false; });
   $("stTbl").querySelectorAll("[data-back]").forEach(b => b.onclick = async () => { const s = list[+b.dataset.back]; if (!confirm("Put " + s.name + " back on the list? They will be able to sign in again.")) return; b.disabled = true;
@@ -1328,36 +1328,47 @@ let AVS = {}, AVAT = 0;
 async function loadAvatars(force){
   if (!isSuper() || !PRIV || !PRIV.sig || !window.Avatar) throw new Error("keys");
   if (!force && Date.now() - AVAT < 60000) return AVS;
-  AVS = await Avatar.list(PRIV.sig, RKEY); AVAT = Date.now(); Avatar.addStaffCopies(AVS, RKEY).catch(() => {}); return AVS;
+  const was = AVS; AVS = await Avatar.list(PRIV.sig); AVAT = Date.now();
+  Object.keys(AVS).forEach(k => { const p = was[k]; if (p && p.ok && p.L && p.L.length === AVS[k].L.length) AVS[k] = p; }); checkAvatars(); return AVS;
 }
 /* one student's avatar: the super admin's list, or (teachers) the staff copy, for their own students only */
 async function avatarOf(s){
-  if (isSuper()){ await loadAvatars(); return AVS[Avatar.sameName(s.name)] || null; }
-  if (!canSee(s.teacher)) throw new Error("own"); return Avatar.forStaff(s.name, RKEY);
-}
-/* a message for the teacher to send from their own Outlook. The platform sends nothing and fills in no address */
-function avatarNote(s, a){
-  const first = String(s.name).trim().split(/\s+/)[0], site = location.origin + "/", me = isSuper() ? "Mr. Ahmed" : (ME && ME.name) || "", sub = "Your avatar name", txt = `Hi ${first},\n\nYour avatar name for Design and Computing is: ${a}\n\nSign in at ${site} with your avatar name and your own password. Please don't share them with anyone.\n\n${me}`;
-  const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
-  m.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Avatar name" class="card" style="max-width:460px;width:100%;max-height:92vh;overflow:auto"><h2 class="notranslate">${Avatar.icon(a)} ${esc(a)}</h2><p class="muted small" style="margin:4px 0 10px">${esc(s.name)}'s avatar name. Copy the message, then send it from your own Outlook to the student.</p>
-    <textarea class="t" readonly style="width:100%;min-height:190px;font:inherit">${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="btn" data-c>📋 Copy message</button><a class="btn ghost" style="text-decoration:none" href="mailto:?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(txt)}">✉️ Open in my email</a><button class="btn ghost" data-x>Close</button></div></div>`;
-  document.body.appendChild(m); m.querySelector("[data-x]").onclick = () => m.remove(); m.onclick = e => { if (e.target === m) m.remove(); };
-  m.querySelector("[data-c]").onclick = async () => { const t = m.querySelector("textarea"); try { await navigator.clipboard.writeText(txt); } catch(e){ t.select(); document.execCommand("copy"); } toast("Copied. Paste it into a new Outlook email."); };
+  if (isSuper()){ await loadAvatars(); const k = Avatar.sameName(s.name), o = AVS[k]; if (!o) return null; if (o.ok === null) AVS[k] = Object.assign({ L:o.L }, await Avatar.confirm(o.L, RKEY, s.email)); return AVS[k]; }
+  if (!canSee(s.teacher)) throw new Error("own"); return Avatar.forStaff(s.name, RKEY, s.email);
 }
 /* students who pressed "I forgot my avatar name" */
+/* the student a request is about: the same name, or one student in that grade whose name sounds the same */
+function reqStudent(all, r){ const a = all.find(x => Avatar.sameName(x.name) === r.k); if (a) return a; const g = String((r.acct || {}).grade || ""), L = findIn(all.filter(x => !g || String(x.grade) === g), { g:"", w:r.k.split(" ") }); return new Set(L.map(x => x.key)).size === 1 ? L[0] : null; }
+let AVREQ = [], AVDONE = {};
+async function loadAvatarReqs(){
+  if (!RKEY || !ROLE || !SDC.live || !SDC.live.recent || !window.PPSync || !window.Avatar) return;
+  try { const since = Date.now() - 2 * 3600000, [q, d] = await Promise.all([SDC.live.recent("AVQ", since, 100), SDC.live.recent("AVK", since, 100)]); d.forEach(x => { AVDONE[x.text] = 1; });
+    const by = {}; for (const r of q){ const o = await openNote(r); if (!o || !o.id || !o.n || AVDONE[o.id]) continue; const k = Avatar.sameName(o.n); if (!by[k]) by[k] = { k, when:r.ver, avq:o, acct:{ name:o.n, grade:o.g, teacher:o.t, course:o.c } }; }   // the newest request of each student
+    const was = AVREQ.map(r => r.avq.id).join(), L = Object.values(by); AVREQ = L; if (L.map(r => r.avq.id).join() !== was){ if (L.some(r => !was.includes(r.avq.id))) try { beep(); } catch(e){} renderAvatarReqs(); } } catch(e){}
+}
+const avReqDone = r => { AVDONE[r.avq.id] = 1; AVREQ = AVREQ.filter(x => x.avq.id !== r.avq.id); SDC.sendRow("AVK", String(Date.now()), r.avq.id); SDC.flush(); renderAvatarReqs(); };
 function renderAvatarReqs(){
-  const box = $("avReqBox"); if (!box || !window.Avatar) return; const req = {}, done = {};
-  ROWS.forEach(r => { if (!r.acct || !r.acct.name) return; const k = Avatar.sameName(r.acct.name);
-    if (r.type === "avatarrequest" && Date.now() - r.when < 14 * 86400000 && (!req[k] || req[k].when < r.when)) req[k] = Object.assign({ k }, r); if (r.type === "avatardone") done[k] = Math.max(done[k] || 0, r.when); });
-  const all = students(), list = Object.values(req).filter(r => !(done[r.k] >= r.when)).map(r => Object.assign(r, { s: all.find(x => Avatar.sameName(x.name) === r.k) || null })).filter(r => r.s ? canSee(r.s.teacher) : canSee(r.acct.teacher)).sort((a, b) => b.when - a.when);
+  const box = $("avReqBox"); if (!box || !window.Avatar) return;
+  const all = students(), list = AVREQ.filter(r => !AVDONE[r.avq.id]).map(r => Object.assign(r, { s: reqStudent(all, r) })).filter(r => r.s ? canSee(r.s.teacher) : canSee(r.acct.teacher)).sort((a, b) => b.when - a.when);
   if (!list.length){ box.innerHTML = ""; return; }
   box.innerHTML = `<div class="card" style="margin:10px 0;border-left:6px solid #1B2D4E;padding:14px 16px"><h3 style="margin:0">🦊 Avatar requests (${list.length})</h3>
-    <p class="small muted" style="margin:4px 0 8px">These students forgot their avatar name. Press <b>Show avatar</b>, then send it to them from your own Outlook. Check the name first: anyone can fill in the request, so only send it to the student's own school account.</p>
-    <div class="scroll"><table class="tbl"><tr><th>Student</th><th>Grade</th><th>Asked</th><th></th></tr>${list.map((r, i) => `<tr><td><b>${esc(r.s ? r.s.name : r.acct.name)}</b><div class="em">${esc((r.s && r.s.teacher) || r.acct.teacher || "")}${r.s ? "" : " · not on your list: check the spelling"}</div></td><td>${esc(r.acct.grade || (r.s && r.s.grade) || "")}</td><td class="small">${esc(fmtDT(r.when))}</td>
-      <td><div class="acts">${r.s ? `<button class="btn sm" data-ra="${i}">🦊 Show avatar</button>` : ""}<button class="btn ghost sm" data-rd="${i}">✓ Done</button></div></td></tr>`).join("")}</table></div></div>`;
-  box.querySelectorAll("[data-ra]").forEach(b => b.onclick = async () => { const r = list[+b.dataset.ra]; b.disabled = true;
-    try { const o = await avatarOf(r.s); if (!o) toast(r.s.name + " has no avatar yet: they still sign in the usual way."); else if (!o.ok) toast("This avatar couldn't be confirmed. Ask the super admin to check it."); else avatarNote(r.s, o.a); } catch(e){ toast(e.message === "keys" ? "Sign out and sign in again to open avatar names." : "The avatar name couldn't be read. Check the internet connection."); } b.disabled = false; });
-  box.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { const a = list[+b.dataset.rd].acct; SDC.log("avatardone", { name:a.name, email:"", course:a.course, teacher:a.teacher }, { by: isSuper() ? "(admin)" : (ME && ME.name) || "" }); ROWS.push({ sdc:1, type:"avatardone", when:Date.now(), acct:a }); renderAvatarReqs(); });
+    <p class="small muted" style="margin:4px 0 8px">These students forgot their avatar name and are waiting on their screen. Ask for their <b>number</b>, check it matches, then press <b>Approve</b>. Their avatar name appears on their screen. If you can't check who is asking, press Dismiss.</p>
+    <div class="scroll"><table class="tbl"><tr><th>Student</th><th>Number</th><th>Grade</th><th>Asked</th><th></th></tr>${list.map((r, i) => `<tr><td><b>${esc(r.s ? r.s.name : r.acct.name)}</b><div class="em">${esc((r.s && r.s.teacher) || r.acct.teacher || "")}${r.s ? "" : " · not on your list: check the spelling"}</div></td><td><b style="font-size:20px;color:#DC2B3E">${esc((r.avq && r.avq.code) || "")}</b></td><td>${esc(r.acct.grade || (r.s && r.s.grade) || "")}</td><td class="small">${esc(fmtDT(r.when))}</td>
+      <td><div class="acts">${r.s && r.avq ? `<button class="btn sm" data-ra="${i}">✅ Approve</button>` : ""}<button class="btn ghost sm" data-rd="${i}">Dismiss</button></div></td></tr>`).join("")}</table></div></div>`;
+  box.querySelectorAll("[data-ra]").forEach(b => b.onclick = async () => { const r = list[+b.dataset.ra]; b.disabled = true; b.textContent = "Approving…";
+    try { const o = await avatarOf(r.s); if (o && o.ok === false){ toast("This avatar couldn't be confirmed. Ask the super admin to check it."); b.disabled = false; b.textContent = "✅ Approve"; return; }
+      SDC.sendRow("AVR", r.avq.id, await signAssign(await SDC.sealApproval(r.avq, { a:o ? o.a : "" }))); SDC.flush();
+      toast(o ? "Approved. " + r.s.name + "'s avatar name will appear on their screen in a few seconds." : r.s.name + " has no avatar yet. Their screen tells them to sign in the usual way."); avReqDone(r);
+    } catch(e){ b.disabled = false; b.textContent = "✅ Approve"; toast(e.message === "keys" ? "Sign out and sign in again to approve avatar requests." : e.message || "Couldn't approve just now. Try again."); } });
+  box.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => avReqDone(list[+b.dataset.rd]));
+}
+/* entries are checked against the students' own accounts in the background, a few at a time */
+let AVCHK = false;
+async function checkAvatars(){
+  if (AVCHK) return; AVCHK = true;
+  try { const by = {}; students({ all:true }).forEach(s => { const k = Avatar.sameName(s.name); if (s.email && !by[k]) by[k] = s.email; }); const todo = Object.keys(AVS).filter(k => AVS[k].ok === null);
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length){ const k = todo.shift(), o = AVS[k]; if (!o || o.ok !== null) continue; try { AVS[k] = Object.assign({ L:o.L }, await Avatar.confirm(o.L, RKEY, by[k])); } catch(e){} } }));
+    if (!$("t-avatars").classList.contains("hidden")) renderAvatars(); await Avatar.addStaffCopies(AVS, RKEY); } catch(e){} AVCHK = false;
 }
 async function renderAvatars(load){
   if (!isSuper()) return;
@@ -1372,7 +1383,7 @@ async function renderAvatars(load){
   const F = findIn(V.filter(x => (!g || x.g === g) && (!st || (st === "set") === !!x.o)), Q); if (Q.w.length > 1 && !F.some(x => searchHit(x, Q))) lookOnline(Q, renderAvatars);
   const L = F.sort((a, b) => a.g.localeCompare(b.g, undefined, { numeric:true }) || a.n.localeCompare(b.n));
   $("avCount").textContent = L.length;
-  $("avTbl").innerHTML = `<tr><th>Grade</th><th>Student name</th><th>Avatar name</th><th>Chosen on</th></tr>` + (L.map(x => `<tr><td>${x.g ? "G" + esc(x.g) : ""}</td><td><b>${esc(x.n)}</b></td><td class="notranslate">${x.o ? `${Avatar.icon(x.o.a)} <b>${esc(x.o.a)}</b>${x.o.ok ? "" : ` <span class="pill warn" title="This entry couldn't be matched to the student's own account. Check with the student.">not confirmed</span>`}` : `<span class="muted">Not yet</span>`}</td><td class="small">${x.o ? esc(fmtDT(x.o.at)) : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${finding ? "Looking for the account online…" : "No student matches that search."}</td></tr>`);
+  $("avTbl").innerHTML = `<tr><th>Grade</th><th>Student name</th><th>Avatar name</th><th>Chosen on</th></tr>` + (L.map(x => `<tr><td>${x.g ? "G" + esc(x.g) : ""}</td><td><b>${esc(x.n)}</b></td><td class="notranslate">${x.o ? `${Avatar.icon(x.o.a)} <b>${esc(x.o.a)}</b>${x.o.ok !== false ? "" : ` <span class="pill warn" title="This entry couldn't be matched to the student's own account. Check with the student.">not confirmed</span>`}` : `<span class="muted">Not yet</span>`}</td><td class="small">${x.o ? esc(fmtDT(x.o.at)) : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${finding ? "Looking for the account online…" : "No student matches that search."}</td></tr>`);
 }
 ["avG", "avS"].forEach(id => $(id).onchange = () => renderAvatars()); $("avQ").oninput = () => renderAvatars(); $("avR").onclick = () => renderAvatars("force");
 /* ---- class feedback on screen: choose a class and a criterion, and every student's feedback shows here ---- */
@@ -2802,9 +2813,10 @@ function paintHelp(){
   d.querySelectorAll("[data-hl]").forEach(b => b.onclick = () => { const h = HELP[+b.dataset.hl]; openLive(students().find(x => x.key === h.k) || { key:h.k, name:h.n, email:h.e, course:h.c, grade:h.g, teacher:h.t, cls:h.cls }); });
 }
 setInterval(() => { try { loadHelp(); } catch(e){} }, 20000);
+setInterval(() => { if (!document.hidden) loadAvatarReqs(); }, 12000);
 setInterval(() => { try { loadLive(); } catch(e){} }, 30000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden){ loadLive(); loadHelp(); } });
-function start(){ paintSetup(); paintVerify(); renderAll(); refresh(); clearInterval(timer); timer = setInterval(refresh, POLL_MS); setTimeout(() => { loadLive(); loadHelp(); }, 2500); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden){ loadLive(); loadHelp(); loadAvatarReqs(); } });
+function start(){ paintSetup(); paintVerify(); renderAll(); refresh(); clearInterval(timer); timer = setInterval(refresh, POLL_MS); setTimeout(() => { loadLive(); loadHelp(); loadAvatarReqs(); }, 2500); }
 })();
 </script>
 </body>

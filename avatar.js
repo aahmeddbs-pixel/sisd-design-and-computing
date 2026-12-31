@@ -1,4 +1,4 @@
-/* Avatar usernames (31 Dec 2026, trial).
+/* Avatar usernames (31 Dec 2026: for every student).
    A student signs in once the usual way. A pop-up gives them an animal name ("Brave Falcon") and they choose a
    password. From then on they can sign in with those two alone: no name, no email, no PIN.
    - Every avatar name is checked against all the others before it is given out, so no two students share one.
@@ -7,12 +7,13 @@
    - The full list is locked with the super admin's key (super admin page → Avatars).
    - A second copy is locked for the staff dashboard, so a teacher can tell their own student a forgotten avatar name
      (Students → 🦊 Avatar, or an avatar request). No email address is kept in either copy.
-   - TRIAL: only the names below (one-way codes, because this file is public) are asked. "ALL" = true asks everyone.
+   - ALL = true: every student is asked at their next sign-in. ALL = false: only the TRIAL names (one-way codes).
+   - Computer Science students get theirs in Computer Science (it opens Design too). Students with only a Design or IT account get it there.
    Needs sdc.js and python-pathways/pp-sync.js first. */
 window.Avatar = (function(){
 "use strict";
 if (!window.SDC) return null;
-const ALL = false, TRIAL = ["108aa8dfeb8f0c"];
+const ALL = true, TRIAL = ["108aa8dfeb8f0c"];
 const FIRST = "Brave Swift Clever Lucky Golden Silver Happy Gentle Mighty Cosmic Calm Bright Jolly Royal Speedy Noble Magic Snowy Stormy Kind Bold Quick Turbo Rocket Super Mega Neon Lunar Solar Arctic Desert Jungle Ocean Thunder Bouncy Dancing Singing Flying Hidden Curious".split(" ");
 const LAST = { Falcon:"🦅", Eagle:"🦅", Hawk:"🦅", Tiger:"🐯", Dolphin:"🐬", Panda:"🐼", Lion:"🦁", Otter:"🦦", Owl:"🦉", Penguin:"🐧", Turtle:"🐢", Fox:"🦊", Koala:"🐨", Cheetah:"🐆", Leopard:"🐆", Gazelle:"🦌", Oryx:"🦌", Camel:"🐪", Whale:"🐳", Parrot:"🦜", Rabbit:"🐰", Seal:"🦭", Swan:"🦢", Zebra:"🦓", Giraffe:"🦒", Horse:"🐴", Bear:"🐻", Gecko:"🦎", Beaver:"🦫", Flamingo:"🦩", Raccoon:"🦝", Hedgehog:"🦔", Squirrel:"🐿️", Kangaroo:"🦘", Butterfly:"🦋", Octopus:"🐙" };
 const ANIMALS = Object.keys(LAST), TE = new TextEncoder(), X = SDC._internal, esc = SDC.esc;
@@ -53,7 +54,7 @@ const mac = async (dk, o) => { const k = await crypto.subtle.importKey("raw", aw
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, TE.encode([o.n, o.e, o.a, o.at].join("|"))))); };
 const LIST = "list", ec = { name:"ECDH", namedCurve:"P-256" };
 async function saveForAdmin(dk, p){
-  const o = { n:p.name, e:"", g:String(p.grade || ""), t:p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o);
+  const o = { n:p.name, e:"", g:String(p.grade || ""), t:p.teacher || "", a:p.a, at:p.at, d:p.ds ? 1 : 0 }; o.m = await mac(dk, o);
   const P = SDC.SIG_PUB, pub = await crypto.subtle.importKey("jwk", { kty:P.kty, crv:P.crv, x:P.x, y:P.y, ext:true }, ec, false, []);
   const eph = await crypto.subtle.generateKey(ec, true, ["deriveKey"]), e = await crypto.subtle.exportKey("jwk", eph.publicKey), iv = crypto.getRandomValues(new Uint8Array(12));
   const k = await crypto.subtle.deriveKey({ name:"ECDH", public:pub }, eph.privateKey, { name:"AES-GCM", length:256 }, false, ["encrypt"]);
@@ -61,20 +62,18 @@ async function saveForAdmin(dk, p){
   SDC.sendRow("AV", LIST, X.e64(TE.encode(JSON.stringify({ x:e.x, y:e.y, iv:X.e64(iv), ct:X.e64(ct) }))));
 }
 /* the staff copy: opened with the key every approved teacher's dashboard already has; the dashboard shows only their own students */
-async function saveForStaff(dk, p){ const o = { n:p.n || p.name, e:"", g:String(p.g || p.grade || ""), t:p.t || p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o); SDC.sendRow("AVT", LIST, await PPSync.sealForStaff(o)); }
-/* the student's own account keys, from their name (staff only: needs the recovery key) */
-async function keysOf(n, encJwk){ const out = new Set(); if (!encJwk) return out;
-  const rsa = await crypto.subtle.importKey("jwk", encJwk, { name:"RSA-OAEP", hash:"SHA-256" }, false, ["decrypt"]), eid = hex(await sha("pp-e|" + String(n).trim().toLowerCase().replace(/\s+/g, " "))).slice(0, 32);
-  for (const r of await SDC.rows("E", eid, 60)){ try { out.add(X.e64(new Uint8Array(await crypto.subtle.decrypt({ name:"RSA-OAEP" }, rsa, X.d64(r.text))))); } catch(e){} }
-  return out; }
+async function saveForStaff(dk, p){ const o = { n:p.n || p.name, e:"", g:String(p.g || p.grade || ""), t:p.t || p.teacher || "", a:p.a, at:p.at, d:p.ds || p.d ? 1 : 0 }; o.m = await mac(dk, o); SDC.sendRow("AVT", LIST, await PPSync.sealForStaff(o)); }
+/* the student's own account keys, from their name (Computer Science) or their Design sign-in (staff only: needs the recovery key) */
+async function keysOf(n, encJwk, email){ const L = await Promise.all([PPSync.escrows(String(n).trim().toLowerCase().replace(/\s+/g, " "), encJwk), email && PPSync.design ? PPSync.design.escrows(String(email).toLowerCase(), encJwk) : []]); return new Set(L.flat()); }
+/* which of these entries (newest first) really came from the student's own account */
+async function confirm(L, encJwk, email){ if (!L.length) return null; const dks = await keysOf(L[0].n, encJwk, email); for (const o of L) for (const dk of dks) if (await mac(dk, o) === o.m) return Object.assign({ ok:true, dk }, o); return Object.assign({ ok:false }, L[0]); }
 /* one student's avatar, for the staff dashboard. null = none; ok:false = the entry didn't come from the student's own account */
 let SL = null, SLT = 0;
-async function forStaff(n, encJwk){
+async function forStaff(n, encJwk, email){
   if (!encJwk) throw new Error("keys");
   if (!SL || Date.now() - SLT > 60000){ const L = []; for (const r of await SDC.rows("AVT", LIST, 5000)){ const o = await PPSync.openForStaff(r.text, encJwk); if (o && o.n && is(o.a)) L.push(o); } SL = L; SLT = Date.now(); }
   const L = SL.filter(o => sameName(o.n) === sameName(n)).sort((a, b) => b.at - a.at); if (!L.length) return null;
-  const dks = await keysOf(L[0].n, encJwk); for (const o of L) for (const dk of dks) if (await mac(dk, o) === o.m) return Object.assign({ ok:true }, o);
-  return Object.assign({ ok:false }, L[0]);
+  return confirm(L, encJwk, email);
 }
 /* avatars chosen before the staff copy existed: the super admin's page adds it (once each) */
 async function addStaffCopies(all, encJwk){
@@ -83,7 +82,7 @@ async function addStaffCopies(all, encJwk){
   if (n) SDC.flush(); return n;
 }
 /* super admin page: every entry, newest first per student. sigJwk = the super admin's private key; encJwk = the recovery key, used to check entries */
-async function list(sigJwk, encJwk){
+async function list(sigJwk){
   const me = await crypto.subtle.importKey("jwk", { kty:sigJwk.kty, crv:sigJwk.crv, x:sigJwk.x, y:sigJwk.y, d:sigJwk.d, ext:true }, ec, false, ["deriveKey"]), out = {};
   for (const r of await SDC.rows("AV", LIST, 5000)){ try {
     const w = JSON.parse(X.b64ToText(r.text)), pub = await crypto.subtle.importKey("jwk", { kty:"EC", crv:"P-256", x:w.x, y:w.y, ext:true }, ec, false, []);
@@ -91,14 +90,7 @@ async function list(sigJwk, encJwk){
     const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv:X.d64(w.iv) }, k, X.d64(w.ct))));
     if (!o || !o.n || !is(o.a)) continue; const id = words(o.n).join(" ");
     (out[id] = out[id] || []).push(o); } catch(e){} }
-  const res = {}, rsa = encJwk ? await crypto.subtle.importKey("jwk", encJwk, { name:"RSA-OAEP", hash:"SHA-256" }, false, ["decrypt"]) : null;
-  for (const id of Object.keys(out)){
-    const L = out[id].sort((a, b) => b.at - a.at), dks = [];
-    if (rsa) try { const eid = hex(await sha("pp-e|" + String(L[0].n).trim().toLowerCase().replace(/\s+/g, " "))).slice(0, 32);
-      for (const r of await SDC.rows("E", eid, 60)){ try { dks.push(X.e64(new Uint8Array(await crypto.subtle.decrypt({ name:"RSA-OAEP" }, rsa, X.d64(r.text))))); } catch(e){} } } catch(e){}
-    let ok = null; for (const o of L){ for (const dk of new Set(dks)) if (!ok && await mac(dk, o) === o.m) ok = Object.assign({ dk }, o); if (ok) break; }
-    res[id] = Object.assign({ ok: !!ok }, ok || L[0]);
-  }
+  const res = {}; for (const id of Object.keys(out)){ const L = out[id].sort((a, b) => b.at - a.at); res[id] = Object.assign({ ok:null, L }, L[0]); }   // ok: null = not checked yet (Avatar.confirm checks one student)
   return res;
 }
 const sameName = n => words(n).join(" ");
@@ -132,7 +124,7 @@ async function offer(p){
     if (!a){ a = await fresh(); try { localStorage.setItem(K, a); } catch(e){} }
   } catch(e){ box('<p style="margin:0 0 4px;font-weight:800">Your avatar isn\'t ready yet</p><p style="margin:0">The internet connection is slow just now. Carry on with your work: you\'ll be asked again next time.</p>' + '<button type="button" data-later style="' + btn + '">OK</button>'); bindLater(); return; }
   box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><p style="margin:6px 0 0;color:#5B6782;font-weight:700">Your avatar name is</p><h2 class="notranslate" translate="no" style="margin:2px 0 6px;font-size:30px;color:#DC2B3E">' + esc(a) + '</h2>'
-    + '<p style="margin:0 0 12px;font-size:15px">Next time, sign in with this name and your own password. You won\'t need your school email or PIN.</p></div>'
+    + '<p style="margin:0 0 12px;font-size:15px">Next time, sign in with this name and your own password. You won\'t need your school email or PIN.</p>' + (p.a ? '<p style="margin:0 0 12px;font-size:15px"><b>Your sign-in was reset, so make a new avatar password.</b> Your avatar name stays the same.</p>' : '') + '</div>'
     + '<form autocomplete="off"><label style="display:block;font-weight:700">Make up a password<input name="a" type="password" autocomplete="new-password" style="' + inp + '"></label><p style="margin:5px 0 10px;font-size:13.5px;color:#5B6782">At least 10 characters with a letter and a number. Three random words and a number work well.</p>'
     + '<label style="display:block;font-weight:700">Type it again<input name="b" type="password" autocomplete="new-password" style="' + inp + '"></label>'
     + '<div data-m role="status" aria-live="polite" style="min-height:1.4em;margin-top:8px;font-weight:700;color:#C0283A;font-size:14.5px"></div><button data-go style="' + btn + '">Save my avatar</button></form>' + later);
@@ -144,10 +136,10 @@ async function offer(p){
     go.disabled = true; f.a.disabled = f.b.disabled = true; const lb = bg.querySelector("[data-later]"); if (lb) lb.style.display = "none"; say("Saving… this can take up to a minute.", true);
     try {
       if (!p.a && await PPSync.emailTaken(key(a))) throw new Error("taken");   // somebody got it in the last few minutes
-      await PPSync.avatarWrap(key(a), pw, p.dk); await PPSync.flush();
+      await PPSync.avatarWrap(key(a), pw, p.dk, p.ds); await PPSync.flush();
       let ok = false; for (let i = 0; i < 14 && !ok; i++){ await wait(i ? 3000 : 1500); try { ok = (await PPSync.findKey(key(a), pw)) === p.dk; } catch(e){} }   // only say "ready" once it really opens this account
       if (!ok) throw new Error("slow");
-      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); await saveForStaff(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a);
+      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); await saveForStaff(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a); try { localStorage.setItem(await doneKey(p.dk), JSON.stringify({ a, at })); } catch(e){}
       box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><h2 style="margin:6px 0">You\'re all set!</h2><p style="margin:0 0 10px">Sign in with</p><p class="notranslate" translate="no" style="margin:0;font-size:26px;font-weight:900;color:#DC2B3E">' + esc(a) + '</p><p style="margin:10px 0 0">and the password you just made. Forgot your avatar name? Ask your teacher.</p></div><button type="button" style="' + btn + '">Carry on</button>');
       bg.querySelector("button").onclick = close; bg.querySelector("button").focus();
     } catch(e){
@@ -158,16 +150,21 @@ async function offer(p){
   };
 }
 /* after a sign-in (Computer Science or Design), once the student's own account is open */
-let looked = "";
+let looked = "", tries = 0;
+const doneKey = async dk => "sdc_avset_" + (await mineId(dk)).slice(0, 16);
 async function check(){
   try {
-    if (open || !window.PPSync || !PPSync.avatarWrap || sessionStorage.getItem("av_later")) return;
-    const g = SDC.gate(), cs = g && g.link && g.link.cs; if (!cs || !cs.dk || !cs.name || !g.logged || !eligible(cs.name) || looked === cs.dk) return;
-    looked = cs.dk; let o; try { await SDC.dirReady(); o = await mine(cs.dk); } catch(e){ looked = ""; return; }   // couldn't be read: try again in a moment
-    if (o){ remember(cs.name, o.a); return; }
-    offer({ name:cs.name, email:cs.email, grade:cs.grade, teacher:cs.teacher, dk:cs.dk });
+    if (open || !window.PPSync || !PPSync.avatarOpen || sessionStorage.getItem("av_later")) return;
+    const g = SDC.gate(), p = g && g.av; if (!p || !p.dk || !p.name || !g.logged || !eligible(p.name) || SDC.isTester(p.email) || looked === p.dk) return;
+    if (document.querySelector('[role="dialog"], .modal-bg')) return;   // another message is open: ask afterwards
+    looked = p.dk; const K = await doneKey(p.dk); let o = null;
+    try { await SDC.dirReady(); try { o = JSON.parse(localStorage.getItem(K) || "null"); } catch(e){} if (!o || !is(o.a)) o = await mine(p.dk);
+      if (o){ remember(p.name, o.a); try { localStorage.setItem(K, JSON.stringify({ a:o.a, at:o.at })); } catch(e){}
+        if ((await (p.ds ? PPSync.design : PPSync).revokedAt(p.dk)) <= o.at) return; }   // the teacher has reset this account since: same avatar, new password
+    } catch(e){ if (++tries < 5) looked = ""; return; }   // couldn't be read: try again in a moment
+    offer(Object.assign({}, p, o ? { a:o.a } : {}));
   } catch(e){}
 }
 if (!/admin\.html/.test(location.pathname)) setInterval(check, 2500);
-return { is, name, icon, key, eligible, mine, list, forStaff, addStaffCopies, keysOf, sameName, lastFor, remember, pwProblem, _check: check };
+return { is, name, icon, key, eligible, mine, list, forStaff, addStaffCopies, confirm, keysOf, sameName, lastFor, remember, pwProblem, _check: check };
 })();
