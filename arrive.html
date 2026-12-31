@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Design and Computing</title></head>
+<body style="font:17px/1.5 Arial,Helvetica,sans-serif;text-align:center;padding:40px 20px;color:#16223A;background:#fff"><p id="m"><b>Moving your work…</b><br>This window closes by itself.</p>
+<script>
+/* the new address's half of the move: takes this browser's records from the old address only, and never replaces newer work with older */
+(function(){
+"use strict";
+const OLD = window.__moveOld || "https://aahmeddbs-pixel.github.io", src = window.opener;
+const OURS = /^(pyl_|sdc_|sisdDesignStudio|sp_|spx|uk_|esp_|gd7_|vs_script_|av_pick_|seal_|cb2050_|pphint|pp_)/, P = t => { try { return JSON.parse(t); } catch(e){ return null; } };
+if (!src){ location.replace("./"); return; }
+const solved = s => Object.values((s && s.solved) || {}).filter(Boolean).length, score = s => solved(s) * 100 + (((s.prac || {}).done || []).length) + ((s.submissions || []).length) * 50 + Object.keys(s.days || {}).length;   // as in python-pathways
+function mergeProg(a, b){ const out = JSON.parse(JSON.stringify(a)); out.lessons = out.lessons || {};
+  Object.keys(b.lessons || {}).forEach(n => { const x = out.lessons[n], y = b.lessons[n]; if (y && (!x || score(y) > score(x) || (x._arch && !y._arch && score(y) >= score(x)))) out.lessons[n] = y; });
+  out.spent = Math.max(a.spent || 0, b.spent || 0); return out; }
+const same = x => typeof x === "string" ? x : JSON.stringify(x), join = (a, b) => { const s = new Set(a.map(same)); return a.concat(b.filter(x => !s.has(same(x)))); };
+function plan(it){
+  const out = {}, keys = Object.keys(it).filter(k => OURS.test(k) && typeof it[k] === "string"), touched = [];
+  keys.forEach(k => {
+    const mine = localStorage.getItem(k), theirs = it[k];
+    if (k === "sisdDesignStudio.v1"){   // Design accounts on this computer
+      const t = P(theirs); if (!t) return; const m = P(mine) || {}, u = Object.assign({}, m.users || {}), clash = P(localStorage.getItem("sdc_moved_design")) || {};
+      Object.keys(t.users || {}).forEach(e => { if (!u[e]) u[e] = t.users[e]; else if (JSON.stringify(u[e]) !== JSON.stringify(t.users[e])) clash[e] = t.users[e]; });   // on both sides: Design merges the two answer by answer when the student signs in
+      const db = Object.assign({}, t, m, { users:u, syncQ: join(m.syncQ || [], t.syncQ || []) }); if (!mine) delete db.session;
+      out[k] = JSON.stringify(db); if (Object.keys(clash).length) out["sdc_moved_design"] = JSON.stringify(clash); return;
+    }
+    if (mine == null){ out[k] = theirs; return; }
+    if (mine === theirs) return;
+    const a = P(mine), b = P(theirs);
+    if (k === "pyl_accounts" && a && b){ Object.keys(b).forEach(n => { a[n] = a[n] ? Object.assign({}, b[n], a[n]) : b[n]; }); out[k] = JSON.stringify(a); return; }
+    if (/^pyl_/.test(k) && a && b && a.lessons && b.lessons){ out[k] = JSON.stringify(mergeProg(a, b)); touched.push(k); return; }
+    if (Array.isArray(a) && Array.isArray(b)){ out[k] = JSON.stringify(join(a, b)); return; }
+    if (/^(gd7_|sdc_study_|uk_study_|esp_)/.test(k)) out["moved_old|" + k] = theirs;   // kept, not lost: the newer copy here stays in use
+  });
+  if (touched.length){ const A = P(out.pyl_accounts || localStorage.getItem("pyl_accounts")) || {};   // merged lessons are sent online again at the next sign-in
+    Object.keys(A).forEach(n => { if (touched.some(k => k.endsWith("_" + n))){ A[n].syncSig = ""; A[n].sentHead = ""; A[n].sentH = {}; } }); out.pyl_accounts = JSON.stringify(A); }
+  return out;
+}
+let used = false;
+window.addEventListener("message", e => {
+  if (e.origin !== OLD || e.source !== src || !e.data || e.data.t !== "data" || used) return; used = true;
+  const before = {};
+  try {
+    const out = plan(e.data.items || {});
+    Object.keys(out).forEach(k => { before[k] = localStorage.getItem(k); localStorage.setItem(k, out[k]); });
+    if (Object.keys(out).some(k => localStorage.getItem(k) !== out[k])) throw new Error("check");
+    src.postMessage({ t:"done" }, OLD);
+  } catch(x){ Object.keys(before).forEach(k => { try { before[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[k]); } catch(e){} }); src.postMessage({ t:"fail" }, OLD); }
+});
+src.postMessage({ t:"ready" }, OLD);
+})();
+</script></body></html>

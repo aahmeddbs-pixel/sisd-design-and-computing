@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Design and Computing</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1B2B4B;font:17px/1.5 Arial,Helvetica,sans-serif;color:#16223A;padding:16px;box-sizing:border-box}
+main{background:#fff;border-radius:16px;padding:26px;max-width:440px;width:100%;box-sizing:border-box;text-align:center}
+.b{display:inline-block;background:#DC2B3E;color:#fff;font-weight:700;border-radius:6px;padding:5px 11px}h1{font-size:25px;margin:16px 0 8px}p{margin:0 0 14px}
+button{width:100%;font:700 17px Arial,Helvetica,sans-serif;padding:14px;border:0;border-radius:10px;background:#DC2B3E;color:#fff;cursor:pointer}button.g{background:#fff;color:#1B2B4B;border:2px solid #C5CEDD;margin-top:10px}button[disabled]{opacity:.6}[hidden]{display:none!important}</style>
+<script src="move.js"></script>
+</head>
+<body><main><span class="b">Design and Computing</span>
+<div id="w"><h1>Opening the course…</h1><p>One moment.</p></div>
+<div id="m" hidden><h1>We have a new address</h1><p>Press Continue. Your work and settings on this computer come with you. You only do this once here.</p><button id="go">Continue</button></div>
+<div id="f" hidden><h1>Not moved yet</h1><p id="fm">Your work is safe on this computer. Allow pop-ups if your browser asks, then try again.</p><button id="again">Try again</button><button class="g" id="stay">Carry on here for now</button></div>
+</main>
+<script>
+(function(){
+"use strict";
+const NEW = SDC_MOVE.NEW, $ = i => document.getElementById(i), show = i => ["w", "m", "f"].forEach(x => { $(x).hidden = x !== i; });
+const from = (() => { try { return sessionStorage.getItem("sdc_move_to") || "/sisd-design-and-computing/"; } catch(e){ return "/sisd-design-and-computing/"; } })();
+const old = /^\/(sisd-design-and-computing|python-pathways|myp-design-curriculum-pathways)(\/|$)/.test(from) ? from : "/sisd-design-and-computing/";
+const dest = NEW + old.replace(/^\/sisd-design-and-computing\/?/, "/portal/");
+const go = () => location.replace(dest);
+const stay = () => { try { sessionStorage.setItem("sdc_move_skip", "1"); } catch(e){} location.replace(old); };
+/* only this platform's own records: other sites share this address */
+const OURS = /^(pyl_|sdc_|sisdDesignStudio|sp_|spx|uk_|esp_|gd7_|vs_script_|av_pick_|seal_|cb2050_|pphint|pp_)/, NOT = /^(sdc_move|sdc_syncdir|sdc_col_)/;
+function items(){ const o = {}; for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (OURS.test(k) && !NOT.test(k)) o[k] = localStorage.getItem(k); } return o; }
+/* anything that could be somebody's work or settings, not just the language or the last name typed */
+const matters = o => Object.keys(o).some(k => !/^(sdc_lang|sdc_narrator|pyl_(lastName|lastAvatar|sfx|voice|popups|readaloud2|music)|sdc_(q|fb_seen|helpseen|helpmin|whpick|lpop)|seal_)/.test(k) && !/^(|\[\]|\{\}|null)$/.test(o[k]));
+let done = false, timer = null;
+function carry(){
+  const w = window.open(NEW + "/portal/arrive.html", "sdcmove", "width=440,height=340"); if (!w) return show("f");
+  $("go").disabled = true; $("go").textContent = "Moving your work…"; clearTimeout(timer);
+  const fail = () => { if (done) return; window.removeEventListener("message", hear); clearInterval(shut); clearTimeout(timer); try { w.close(); } catch(e){} $("go").disabled = false; $("go").textContent = "Continue"; show("f"); };
+  const hear = e => { if (e.origin !== NEW || e.source !== w || !e.data) return;
+    if (e.data.t === "ready") w.postMessage({ t:"data", items: items() }, NEW);
+    if (e.data.t === "fail") fail();
+    if (e.data.t === "done"){ done = true; clearInterval(shut); clearTimeout(timer); try { localStorage.setItem("sdc_moved_ok", NEW); } catch(x){} try { w.close(); } catch(x){} go(); } };
+  window.addEventListener("message", hear);
+  const shut = setInterval(() => { if (w.closed) fail(); }, 700); timer = setTimeout(fail, 30000);
+}
+$("go").onclick = carry; $("again").onclick = carry; $("stay").onclick = stay;
+(async () => {
+  /* is the new address reachable from here? A school filter may block it: then nobody is moved */
+  let up = false; const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+  try { const r = await fetch(NEW + "/portal/alive.json?" + Date.now(), { cache:"no-store", signal:c.signal, credentials:"omit" }); up = r.ok && (await r.json()).site === "design-and-computing"; } catch(e){} clearTimeout(t);
+  if (!up) return stay();
+  let has = false; try { has = localStorage.getItem("sdc_moved_ok") !== NEW && matters(items()); } catch(e){}
+  if (!has || /\/approve\.html/.test(old)) return go();
+  show("m"); $("go").focus();
+})();
+})();
+</script></body></html>
