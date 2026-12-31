@@ -10,7 +10,7 @@
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script src="/python-pathways/pp-sync.js?v=20261222sync"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261222sync"></script>
+<script src="sdc.js?v=20261231b"></script>
 <script src="staff-pw.js?v=20261231a"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261207sa"></script>
 <style>
@@ -180,7 +180,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
     <section id="t-study" class="hidden">
       <div class="card">
         <div class="row" style="justify-content:space-between"><h2>✦ Study Plus <span class="n" id="spCount">0</span></h2><button class="btn ghost sm" id="spPreview">👁 Preview as a student</button></div>
-        <p class="muted small" style="margin-top:4px">The private Other-subjects space (MYP 2 Maths, English, Science, I&amp;S, Islamic, French, Arabic). Only the student(s) named in <b>sdc.js → STUDY_PLUS</b> can see it. <b>Work time</b> is active time only: it stops after 60 seconds without typing or clicking, and when the page is hidden. <b>Effort</b> = 60% score + 20% tasks finished + 20% focus (work time compared with about 40 seconds a task). You also get an email at aahmed.dbs@gmail.com after every finished topic.</p>
+        <p class="muted small" style="margin-top:4px">The private Other-subjects space (MYP 2 Maths, English, Science, I&amp;S, Islamic, French, Arabic). Only the student(s) named in <b>sdc.js → STUDY_PLUS</b> can see it. <b>Work time</b> is active time only: it stops after 60 seconds without typing or clicking, and when the page is hidden. <b>Effort</b> = 60% score + 20% tasks finished + 20% focus (work time compared with about 40 seconds a task). You also get an email after every finished topic.</p>
         <div id="spBody" style="margin-top:12px"></div>
       </div>
     </section>
@@ -851,7 +851,7 @@ function privateRow(d){
   const a = d.acct || {}, c = String(a.course || d.course || "").toLowerCase(), t = String(d.type || "");
   if (/^study/.test(t) || t === "studyplus" || t === "studyopen") return true;
   if (c === "study" || c === "uk" || c === "jpa") return true;
-  if (/mahaira20/i.test(String(a.name || "")) || d.study) return true;
+  if (String(a.name || "").toLowerCase().includes(atob("bWFoYWlyYTIw")) || d.study) return true;
   if (t === "switchcourse" && /study|uk/i.test(String(d.to || "") + String(d.from || ""))) return true;
   return false;
 }
@@ -1474,10 +1474,11 @@ async function healDeletes(){
 }
 /* Accounts Mr. Ahmed asked to delete completely (17 Nov 2026). Runs on its own on the super admin dashboard: every
    course entry for each of these students is deleted with a signed change, so their login stops working on every
-   computer, open pages sign them out, and they no longer show anywhere. First names only (Aisha, Malika) are matched
-   only on accounts he had already deleted from this dashboard, so another Aisha or Malika is never touched. */
-/* 30 Nov 2026: Talia Boueiz and Sasha Montavon taken off this list at Mr. Ahmed's request and restored (see RESTORE below). */
-const PURGE = { full:["sofia bardin"], deletedFirst:["aisha", "malika"], before:Date.parse("2026-11-17T23:59:59+04:00") };
+   computer, open pages sign them out, and they no longer show anywhere. Two are first names only, matched
+   only on accounts he had already deleted from this dashboard, so another student with that name is never touched. */
+/* 30 Nov 2026: two students taken off this list at Mr. Ahmed's request and restored (see RESTORE below). */
+const nmCode = n => { const w = n.split(" "); return SDC.nameCode(w[0] + " " + w[w.length - 1]); };   // first + last name as a one-way code (this file is public)
+const PURGE = { full:["16136e455694f1"], deletedFirst:["114ee728c4de1b", "790a9485cddc9"], before:Date.parse("2026-11-17T23:59:59+04:00") };
 let purging = false;
 async function purgeNamed(){
   if (!isSuper() || purging || !canChange() || !ROWS.length) return; purging = true;
@@ -1487,7 +1488,7 @@ async function purgeNamed(){
     const all = students({ all:true });
     for (const s of all){
       const n = nm(s.name), first = n.split(" ")[0];
-      const hit = PURGE.full.some(f => n === f || (n.startsWith(f.split(" ")[0] + " ") && n.endsWith(" " + f.split(" ").pop()))) || (PURGE.deletedFirst.includes(first) && delKeys.has(s.key));
+      const hit = PURGE.full.includes(nmCode(n)) || (PURGE.deletedFirst.includes(SDC.nameCode(first)) && delKeys.has(s.key));
       if (!hit || seenK.has(s.key)) continue; seenK.add(s.key);
       const entries = all.filter(x => x.key === s.key);
       if (entries.some(x => (x.signupAt || 0) > PURGE.before || (x.created || 0) > PURGE.before)) continue;   // a brand-new account made after today: leave it
@@ -1511,17 +1512,17 @@ async function purgeNamed(){
     n.innerHTML = `<b>🗑 Deleted completely:</b> ${done.map(esc).join(", ")}. They can't sign in any more and no longer show on the dashboard. <button class="btn sm" style="margin-left:8px">OK</button>`;
     n.querySelector("button").onclick = () => n.remove(); document.body.appendChild(n); }
 }
-/* ♻️ Accounts Mr. Ahmed asked to bring back (30 Nov 2026): Talia Boueiz and Sasha Montavon were deleted by the
+/* ♻️ Accounts Mr. Ahmed asked to bring back (30 Nov 2026): two students were deleted by the
    automatic clean-up above. Runs on its own on the super admin dashboard, once: a signed change puts back the course,
    grade, teacher, level and class they had before the delete, so their login (same PIN or password) works again on
    every computer, and they show on the dashboard again. Their work was never removed from the online save sheets:
    it comes back on whichever computer they sign in on. */
-const RESTORE = ["talia boueiz", "sasha montavon"];
+const RESTORE = ["1c9cd09d47ce49", "76652c1b40668"];
 let restoring = false;
 async function restoreNamed(){
   if (!isSuper() || restoring || !canChange() || !ROWS.length || !window.SDC || !SDC.lookup) return; restoring = true;
   const done = [], seenK = new Set(), nm = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
-  const match = n => RESTORE.some(f => n === f || (n.startsWith(f.split(" ")[0] + " ") && n.endsWith(" " + f.split(" ").pop())));
+  const match = n => RESTORE.includes(nmCode(n));
   try {
     const all = students({ all:true });
     for (const s of all){

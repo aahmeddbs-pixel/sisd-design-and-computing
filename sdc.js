@@ -69,7 +69,7 @@ const LOG = { url:"https://docs.google.com/forms/d/e/1FAIpQLSfFnVZORF6176gPE9a2z
 // Registry and admin assignments live in the sync form/sheet as scrambled PPS2 rows.
 // 18 Nov 2026: the first sync sheet (12_g1y…) grew past what Google Sheets can hold and stopped taking rows on 16 Nov at 10:44.
 // 26 Nov 2026: "SDC Sync 2" (1qRT…) filled up the same way and stopped taking rows on 24 Nov at 11:54.
-// New rows go to "SDC Sync 3" (owned by sisd.design.computing1@gmail.com); both older sheets are still read (newest sheet first).
+// New rows go to "SDC Sync 3" (owned by the platform's Gmail); both older sheets are still read (newest sheet first).
 const SYNC = { action:"https://docs.google.com/forms/d/e/1FAIpQLSdMyq_x4TXZ7fWbMEoZsL25Rgbhmgx2b7_n9l9wcoZhT_0GsA/formResponse", entry:"entry.666192810",
   id:"1yvhp7MAxKMp6VsUm0nVS7vZ3CbNNfLJCdReJN2TgLWY", gid:"1112428158" };
 const SYNC_OLD = [{ id:"1qRTsBkS6MfA7lHEU5ZN3e3cbQAGtjrF8xmSfHGHKEoE", gid:"996219689" }, { id:"12_g1ySZtyUX-rXTuOHcZ7_vUzCkdhXV_T7KF5NjBFa0", gid:"1433531983" }];
@@ -95,13 +95,17 @@ const TESTERS = ["test@sisd.ae"];
 const isTester = e => TESTERS.indexOf(normEmail(e)) >= 0;
 /* ---------- Study Plus: a private space only the named student(s) can see ----------
    Matched on first AND last name (CS signs in by name), or on the school email firstname.lastname@sisd.ae. */
-const STUDY_PLUS = [{ first:"mikaeel", last:"ahmed" }];
+/* names are kept as one-way codes, because this file is public */
+function nameCode(t){ let a = 0xdeadbeef, c = 0x41c6ce57; for (let i = 0; i < t.length; i++){ const o = t.charCodeAt(i); a = Math.imul(a ^ o, 2654435761); c = Math.imul(c ^ o, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(c ^ (c >>> 13), 3266489909); c = Math.imul(c ^ (c >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & c) + (a >>> 0)).toString(16); }
+const STUDY_PLUS = ["108aa8dfeb8f0c"];
 const spWords = n => String(n || "").toLowerCase().split(/[^a-z\u0400-\u04ff]+/).filter(Boolean);
 function studyPlusOK(a){
   if (!a) return false;
   const e = normEmail(a.email), local = e.split("@")[0], w = spWords(a.name);
   if (isTester(e)) return true;
-  return STUDY_PLUS.some(p => (w[0] === p.first && w[w.length - 1] === p.last) || (/@sisd\.ae$/.test(e) && local === p.first + "." + p.last));
+  return STUDY_PLUS.indexOf(nameCode((w[0] || "") + " " + (w[w.length - 1] || ""))) >= 0 || (/@sisd\.ae$/.test(e) && STUDY_PLUS.indexOf(nameCode(local.replace(".", " "))) >= 0);
 }
 /* the school email a Study Plus student's linked Design account uses when their Computer Science account has none */
 function studyPlusEmail(a){ const w = spWords(a && a.name); return w.length >= 2 ? w[0] + "." + w[w.length - 1] + "@sisd.ae" : ""; }
@@ -118,16 +122,16 @@ async function testerPw(email, pw){
   return [...h].map(v => v.toString(16).padStart(2, "0")).join("") === TEST_PW;
 }
 /* accounts the super admin asked to delete straight away (no 30-day wait) */
-const DELETED = [{ email:"ahmed.dbs@gmail.com", at:Date.parse("2026-11-02T14:50:00Z") }, { email:"aahmed.dbs@gmail.com", at:Date.parse("2026-11-02T14:50:00Z") }];
+const DELETED = [{ email:atob("YWhtZWQuZGJzQGdtYWlsLmNvbQ=="), at:Date.parse("2026-11-02T14:50:00Z") }, { email:atob("YWFobWVkLmRic0BnbWFpbC5jb20="), at:Date.parse("2026-11-02T14:50:00Z") }];
 const fixedDeletion = e => DELETED.find(d => d.email === normEmail(e)) || null;
-/* 30 Nov 2026: accounts deleted by mistake and brought back at Mr. Ahmed's request (Talia Boueiz, Sasha Montavon).
+/* 30 Nov 2026: accounts deleted by mistake and brought back at Mr. Ahmed's request.
    Any deletion of these accounts made up to the end of 30 Nov 2026 is ignored everywhere (sign-in, open pages, sign-up),
    so they keep their login, course, grade, class and work. A deletion made after that still works as normal. */
-const RESTORED = { names:[["talia", "boueiz"], ["sasha", "montavon"]], until:Date.parse("2026-11-30T23:59:59+04:00") };
+const RESTORED = { names:[["1c9cd09d47ce49", "7e51dcc8e9488"], ["76652c1b40668", "12ffaa4d3cf83f"]], until:Date.parse("2026-11-30T23:59:59+04:00") };
 function restoredAcct(email, name, at){
   if (!(at <= RESTORED.until)) return false;
   const w = String(name || "").trim().toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(Boolean), local = normEmail(email).split("@")[0].replace(/[^a-z.]/g, "");
-  return RESTORED.names.some(([f, l]) => (w[0] === f && w[w.length - 1] === l) || w.join("") === f + l || local === f + "." + l || local === f + l);
+  return RESTORED.names.some(([sp, jn]) => nameCode((w[0] || "") + " " + (w[w.length - 1] || "")) === sp || nameCode(w.join("")) === jn || nameCode(local.replace(".", " ")) === sp || nameCode(local) === jn);
 }
 const normName = n => String(n || "").trim().toLowerCase().replace(/\s+/g, " ");
 function keyOf(email, name){ const e = normEmail(email); return e ? "e:" + e : "n:" + normName(name); }
@@ -236,7 +240,7 @@ async function rows(kind, id, limit){
 }
 /* ---------- the newest sync sheet ----------
    26 Nov 2026: sheets are now replaced automatically before they fill up (sync-rotator.gs, a 30-minute timer in
-   sisd.design.computing1@gmail.com). Every sync spreadsheet from Sync 3 on has a "Directory" tab listing all the sync
+   the platform's Gmail). Every sync spreadsheet from Sync 3 on has a "Directory" tab listing all the sync
    sheets, newest last; a full sheet's Directory points on to the next one. Each page follows that list from the newest
    sheet it knows, remembers it on this computer, and checks again every 10 minutes. The same list is used by
    Python Pathways (pp-sync.js) and the Design course. Older sheets are always still read. */
@@ -609,7 +613,7 @@ function jsonp(params, timeout){
    The super admin keys are locked with the password AND a second key kept by the email script. The script only
    hands that second key to a browser after Mr Ahmed presses Approve in an email to ADMIN_APPROVER, so a stolen
    password on its own opens nothing. Every attempt sends that email, which is also the sign-in alert. */
-const ADMIN_APPROVER = "send2abdul@hotmail.com";
+const ADMIN_APPROVER = "your approval email address";   // shown on screen only: the real address is in the email script
 const b64x = u8 => btoa(String.fromCharCode(...u8)), unb64x = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function adminStatus(){ try { const r = await jsonp({ a:"admstat" }, 9000); return r && typeof r.on === "boolean" ? r : null; } catch(e){ return null; } }
 function adminDevice(){ const ua = navigator.userAgent || "", os = /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? (/iPhone|iPad/.test(ua) ? "iPhone/iPad" : "Mac") : /Android/.test(ua) ? "Android" : /CrOS/.test(ua) ? "Chromebook" : /Linux/.test(ua) ? "Linux" : "Unknown";
@@ -738,7 +742,7 @@ async function codePost(body){
 }
 const emailCode = (email, first) => codePost({ a:"code", e: normEmail(email), n: String(first || "").slice(0, 40) });
 const checkCode = (email, code) => codePost({ a:"check", e: normEmail(email), c: String(code || "").replace(/\D/g, "").slice(0, 6) });
-/* a username made from the student's first and last name, letters and numbers only: "Mikaeel Ahmed" → "MikaeelAhmed" */
+/* a username made from the student's first and last name, letters and numbers only: "Sara Khan" → "SaraKhan" */
 function usernameOf(name){
   return String(name || "").normalize("NFD").replace(/[̀-ͯ]/g, "").split(/\s+/).filter(Boolean)
     .map(w => w.replace(/[^A-Za-z0-9]/g, "")).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("").slice(0, 40);
@@ -1808,7 +1812,7 @@ const watch = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(check, 2000); });
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
-return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
+return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, nameCode, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
   log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 

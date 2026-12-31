@@ -216,7 +216,7 @@ function notify_(p){
    handed to "teacher-mailer.gs" (a small web app on the platform's own Gmail): sender name "Mr. Ahmed",
    replies to the school address. Set-up once: paste the mailer's web app URL and key below, then run
    connectTeacherMailer (▶ Run). The key and URL are kept in this project's settings, not in this file. */
-const STAFF_EMAILS = { french: "ciaran.french@sisd.ae", abdelaziz: "sahar.abdelaziz@sisd.ae" };   // surname → school email
+const STAFF_EMAILS = { french: addr_("Y2lhcmFuLmZyZW5jaEBzaXNkLmFl"), abdelaziz: addr_("c2FoYXIuYWJkZWxheml6QHNpc2QuYWU=") };   // surname → school email
 const MAILER_URL_PASTE = "", MAILER_KEY_PASTE = "";
 function connectTeacherMailer(){
   const P = PropertiesService.getScriptProperties();
@@ -235,7 +235,7 @@ function mailVia_(to, subject, html, o){
   } catch(err){ return false; }
 }
 /* RUN THIS after connecting: emails your school address through the platform's Gmail and logs whether it worked */
-function checkMailer(){ Logger.log("Platform mailer: " + (mailVia_(HP_REPLY_TO, "SISD Design and Computing: emails to colleagues are connected", '<p style="font-family:Arial">Emails to teachers and students now go out from the platform\'s own Gmail. This is a check: nothing to do.</p>', { name: "Mr. Ahmed" }) ? "WORKING (check abdulaziz.ahmed@sisd.ae)" : "NOT working")); }
+function checkMailer(){ Logger.log("Platform mailer: " + (mailVia_(HP_REPLY_TO, "SISD Design and Computing: emails to colleagues are connected", '<p style="font-family:Arial">Emails to teachers and students now go out from the platform\'s own Gmail. This is a check: nothing to do.</p>', { name: "Mr. Ahmed" }) ? "WORKING (check the reply address)" : "NOT working")); }
 /* to a colleague: only ever from the platform's Gmail */
 function staffMail_(to, subject, html){ return DOMAIN.test(String(to || "")) && mailVia_(to, subject, html, { name: "SISD Design and Computing" }); }
 /* to a student: from the platform's Gmail; only if that can't be reached, from this account (so codes and passwords still arrive) */
@@ -247,7 +247,7 @@ function studentMail_(to, subject, html, o){
   return true;
 }
 /* Mr. Ahmed's school address: used for reset requests, and for "needs help" emails ONLY when he is the student's own teacher */
-const SLOW_TO = "abdulaziz.ahmed@sisd.ae";
+const SLOW_TO = addr_("YWJkdWxheml6LmFobWVkQHNpc2QuYWU=");
 /* the student's own teacher: the email the page found, otherwise from the teacher's name they picked at sign-up */
 function teacherEmail_(te, tname){
   te = String(te || "").trim().toLowerCase();
@@ -373,13 +373,13 @@ function verify_(email, token){
 /* ---------- Study Plus: one email to you after every finished topic ----------
    Goes only to STUDY_TO (fixed here, never taken from the page). Says how long the student actually worked
    (active time, not just signed in), the score, effort, what went well and what to improve. */
-const STUDY_TO = "aahmed.dbs@gmail.com";
+const STUDY_TO = addr_("YWFobWVkLmRic0BnbWFpbC5jb20=");
 /* Study Plus UK: each year group's student also gets a copy of their own results (fixed here, never from the page). */
-const UK_STUDENT_TO = { 8: "maira.mo.ahmed@gmail.com", 10: "mahamohamed27.a@gmail.com" };
+const UK_STUDENT_TO = { 8: addr_("bWFpcmEubW8uYWhtZWRAZ21haWwuY29t"), 10: addr_("bWFoYW1vaGFtZWQyNy5hQGdtYWlsLmNvbQ==") };
 /* every Study Plus UK topic (Year 8 and Year 10) also goes here, with an overview of every subject's progress */
-const UK_PROGRESS_TO = "maira.mo.ahmed@gmail.com";
+const UK_PROGRESS_TO = addr_("bWFpcmEubW8uYWhtZWRAZ21haWwuY29t");
 /* Study Plus (IB): a copy of every result (finished topics, past papers, monthly reports) also goes here (29 Nov 2026) */
-const IB_RESULTS_TO = "nasrin.suleiman@gmail.com";
+const IB_RESULTS_TO = addr_("bmFzcmluLnN1bGVpbWFuQGdtYWlsLmNvbQ==");
 /* past papers and monthly reports: grade, time lost and a topic-by-topic table, in every copy of the email */
 function paperExtra_(d){
   const h = escH_, out = [];
@@ -490,7 +490,7 @@ function study_(p){
    counts when at least 3 students worked (so home learning isn't emailed). Top 5 = most new tasks, weighted by
    difficulty, among students who worked actively for at least 30 minutes. One email per lesson, to HP_TO.
    Set-up happens by itself: the admin page sends the log sheet's link here once (any account's sheet, as long as it can be read). */
-const HP_TO = "aahmed.dbs@gmail.com";
+const HP_TO = addr_("YWFobWVkLmRic0BnbWFpbC5jb20=");
 const HP_QUIET_MIN = 15, HP_MIN_STUDENTS = 3, HP_WORK_MIN = 30, HP_CATCHUP_H = 24, HP_EVERY_MIN = 10;
 const HP_TESTERS = ["test@sisd.ae"];
 const HP_LEVELS = { beginner:"Beginner", intermediate:"Intermediate", advanced:"Advanced", dp_beginner:"IB DP Beginner", dp_intermediate:"IB DP Intermediate", dp_advanced:"IB DP Advanced" };
@@ -621,10 +621,10 @@ function hpEmail_(L){
    achieved the lesson's expectations, and who worked below expectation and needs encouraging next lesson.
    Teachers' school emails come from the admin page (approved teachers). An address is only accepted when it is an
    @sisd.ae address that contains the teacher's surname, so nobody can redirect a class's data elsewhere. */
-const HP_FROM_NAME = "Mr. Ahmed", HP_REPLY_TO = "abdulaziz.ahmed@sisd.ae";
+const HP_FROM_NAME = "Mr. Ahmed", HP_REPLY_TO = addr_("YWJkdWxheml6LmFobWVkQHNpc2QuYWU=");
 const hpSurname_ = n => String(n || "").toLowerCase().replace(/[^a-z\s'-]/g, " ").trim().split(/\s+/).pop() || "";
 function hpTeachers_(){ let m = {}; try { m = JSON.parse(hpProps_().getProperty("HP_TEACHERS") || "{}"); } catch(err){} return Object.assign({}, m, STAFF_EMAILS); }
-const HP_TEACHER_ALLOW = ["abdulaziz.ahmed@sisd.ae", "ciaran.french@sisd.ae", "sahar.abdelaziz@sisd.ae"];   // 28 Nov 2026: only these can receive lesson summaries
+const HP_TEACHER_ALLOW = [addr_("YWJkdWxheml6LmFobWVkQHNpc2QuYWU="), addr_("Y2lhcmFuLmZyZW5jaEBzaXNkLmFl"), addr_("c2FoYXIuYWJkZWxheml6QHNpc2QuYWU=")];   // 28 Nov 2026: only these can receive lesson summaries
 function hpTeachersIn_(json){
   if (!json) return;
   let m = null; try { m = JSON.parse(json); } catch(err){ return; }
@@ -753,7 +753,7 @@ function hpTick(){
    to a browser only after the owner presses Approve in an email sent to ADM_TO, so a stolen password alone opens
    nothing. If you ever lose that mailbox, change ADM_TO below and deploy a new version (only you can, from your
    Google account). */
-const ADM_TO = "send2abdul@hotmail.com";
+const ADM_TO = addr_("c2VuZDJhYmR1bEBob3RtYWlsLmNvbQ==");
 const ADM_MINUTES = 10;   // an approval works for 10 minutes and only once
 function admProps_(){ return PropertiesService.getScriptProperties(); }
 function admState_(){ try { return JSON.parse(admProps_().getProperty("ADM") || "null") || {}; } catch(err){ return {}; } }
@@ -941,3 +941,5 @@ function admHtml_(inner){
 }
 /* RUN THIS once from the editor (▶) to check the approval emails reach your Hotmail */
 function testAdminApprovalEmail(){ admMail_("Test: super admin approval emails work", "This is a test. Approval emails for the SISD Design and Computing super admin will arrive here.", ""); }
+/* addresses are kept scrambled here because this file is public */
+function addr_(s){ return Utilities.newBlob(Utilities.base64Decode(s)).getDataAsString(); }

@@ -253,7 +253,7 @@ verb("habiter","habiter","to live (in a place)","Regular -er verb","ah-bee-TAY",
 verb("sappeler","s'appeler","to be called","Reflexive -er verb with double l","sah-puh-LAY",
   [["je m'appelle","zhuh ma-pel"],["tu t'appelles","tew ta-pel"],[P3+" s'appelle","eel sa-pel"],["nous nous appelons","noo noo za-puh-loh(n)"],["vous vous appelez","voo voo za-puh-lay"],[P6+" s'appellent","eel sa-pel"]],
   { pc:["je me suis appelé(e)","I was called"], fp:["je vais m'appeler","I am going to be called"], imp:["je m'appelais","I was called / I used to be called"], fut:["je m'appellerai","I will be called"], cond:["je m'appellerais","I would be called"] },
-  "Use it to give names: Je m'appelle Mikaeel (My name is Mikaeel). Literally 'I call myself'. Ask a friend: Comment tu t'appelles ? Ask an adult: Comment vous appelez-vous ?",
+  "Use it to give names: Je m'appelle Adam (My name is Adam). Literally 'I call myself'. Ask a friend: Comment tu t'appelles ? Ask an adult: Comment vous appelez-vous ?",
   [["Je m'appelle Sara et j'ai douze ans.","My name is Sara and I'm twelve."],["Mon chat s'appelle Mimi.","My cat is called Mimi."],["Comment s'appellent tes parents ?","What are your parents called?"]],
   "Double l (-elle) when the ending is silent: je m'appelle, ils s'appellent. Single l with nous and vous: nous nous appelons.");
 verb("selever","se lever","to get up","Reflexive verb (routine)","suh luh-VAY",

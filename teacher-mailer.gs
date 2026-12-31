@@ -1,11 +1,11 @@
 /* SISD Design and Computing: platform mailer.
-   Runs on the platform's own Gmail (sisd.design.computing1@gmail.com), NOT the personal one, so teachers and
+   Runs on the platform's own Gmail, NOT the personal one, so teachers and
    students only ever see this account. It sends only with the secret KEY, and only to SISD school addresses
    and the two Study Plus UK students' own addresses.
    Set-up: script.google.com → New project → paste this file → set KEY → Deploy → New deployment → Web app →
    Execute as: Me, Who has access: Anyone → Deploy → Authorise. */
 const KEY = "PASTE_THE_SECRET_KEY_HERE";
-const EXTRA = ["maira.mo.ahmed@gmail.com", "mahamohamed27.a@gmail.com"];   // Study Plus UK students' own copies
+const EXTRA = [addr_("bWFpcmEubW8uYWhtZWRAZ21haWwuY29t"), addr_("bWFoYW1vaGFtZWQyNy5hQGdtYWlsLmNvbQ==")];   // Study Plus UK students' own copies
 // No personal sender name and no Reply-To to a school address: a free Gmail "from Mr. Ahmed" that replies to an
 // @sisd.ae address looks like impersonation to the school's Microsoft 365 filter, which quarantines it unseen.
 const NAMES = ["SISD Design and Computing", "Study Plus"];
@@ -26,3 +26,5 @@ function doGet(){ return out_({ ok: true, mailer: true }); }
 function out_(o){ return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 /* run once (▶ Run) to give permission to send */
 function authorise(){ Logger.log("Emails left today: " + MailApp.getRemainingDailyQuota() + " · Sent folder: " + GmailApp.search("in:sent", 0, 1).length); }
+/* addresses are kept scrambled here because this file is public */
+function addr_(s){ return Utilities.newBlob(Utilities.base64Decode(s)).getDataAsString(); }

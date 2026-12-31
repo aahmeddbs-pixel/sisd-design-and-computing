@@ -1,14 +1,14 @@
 /* Study Plus (IB) and Study Plus UK: opening the locked questions.
    One key opens both sites. It is unlocked by:
-   - the family login (Mahaira20), typed on the Study Plus UK sign-in, or
-   - Mikaeel's own sign-in (Computer Science / Design): the key is saved online, locked with his own secret,
+   - the family login, typed on the Study Plus UK sign-in, or
+   - The student's own sign-in (Computer Science / Design): the key is saved online, locked with his own secret,
      the first time he opens Study Plus (he types the family login once, on any computer). After that it opens by itself.
    The key is kept for this browser tab only. */
 var SPBOOT = (function(){
 "use strict";
 var SITE = "sp";
 async function hex(t){ var d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return Array.from(new Uint8Array(d)).map(function(v){ return v.toString(16).padStart(2, "0"); }).join(""); }
-/* Mikaeel (or the test account), signed in through Computer Science or Design */
+/* The student (or the test account), signed in through Computer Science or Design */
 function mik(){
   if (!window.SDC) return null;
   var G = SDC.gate(), W = G && (G.acct || G.who);
@@ -63,7 +63,7 @@ function ask(wraps, first){
     };
   });
 }
-/* the key for Mikaeel: kept in this tab, else from his saved copy online, else (first time) the family login once */
+/* the key for The student: kept in this tab, else from his saved copy online, else (first time) the family login once */
 async function mikKey(wraps){
   var m = mik(); if (!m) return null;
   var K = SEAL.kept(SITE); if (K) return K;

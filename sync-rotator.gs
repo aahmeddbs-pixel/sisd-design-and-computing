@@ -7,10 +7,10 @@
    sync sheets. When a new one is made, it is added to the old sheet's Directory tab too, so a page that knows any
    sheet can follow the list to the newest. Older sheets stay listed and are still read, so no saved work is lost.
 
-   Runs in sisd.design.computing1@gmail.com (owner of SDC Sync 3 and every sheet after it), in its own Apps Script
+   Runs in the platform's own Gmail (owner of SDC Sync 3 and every sheet after it), in its own Apps Script
    project "SDC Sync Rotator". Set-up: paste this file, run setup() once and allow the permissions it asks for. */
 
-const TEACHER = "aahmed.dbs@gmail.com";          // emailed whenever a new sheet is made, or if something needs him
+const TEACHER = addr_("YWFobWVkLmRic0BnbWFpbC5jb20=");          // emailed whenever a new sheet is made, or if something needs him
 const ROTATE_ROWS = 35000;                       // Sync 2 stopped at 50,828 rows: move on well before that
 const ROTATE_BYTES = 140 * 1000 * 1000;          // ... or at about 140 MB of text (2 Dec 2026, was 80 MB; Sync 2 still took rows at about 190 MB)
 const PROBE_WAIT_S = 90;                         // how long a test row may take to show up in the sheet (a second test runs before any failure counts)
@@ -146,3 +146,5 @@ function testMakeForm(){
   if (r.ok){ DriveApp.getFileById(r.id).setTrashed(true); DriveApp.getFileById(r.formId).setTrashed(true); }
   return r.ok;
 }
+/* addresses are kept scrambled here because this file is public */
+function addr_(s){ return Utilities.newBlob(Utilities.base64Decode(s)).getDataAsString(); }

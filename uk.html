@@ -8,10 +8,10 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
-<script src="sdc.js?v=20261222sync"></script>
-<script src="study/lang.js?v=20261117fr"></script>
+<script src="sdc.js?v=20261231b"></script>
+<script src="study/lang.js?v=20261231b"></script>
 <script src="seal-core.js?v=20261125a"></script>
-<script src="sp-boot.js?v=20261125a"></script>
+<script src="sp-boot.js?v=20261231b"></script>
 <script src="pp-rules.js?v=20261218a"></script>
 <script src="uk/sealed.js?v=20261217calc"></script>
 <script src="uk/baby/videos.js?v=20261121d"></script>
@@ -208,10 +208,10 @@ const $ = id => document.getElementById(id), TE = new TextEncoder();
 const hex = async t => [...new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode(t)))].map(v => v.toString(16).padStart(2, "0")).join("");
 let a = null; try { a = JSON.parse(sessionStorage.getItem(AUTH) || "null"); } catch(e){}
 if (a && a.key && a.pin && window.SEAL && SEAL.kept(SPBOOT.SITE)){ window.UK_AUTH = a; return; }
-if (a && a.mik && window.SPBOOT && SPBOOT.mik()){ window.UK_AUTH = a; return; }   // Mikaeel: his key is checked below
+if (a && a.mik && window.SPBOOT && SPBOOT.mik()){ window.UK_AUTH = a; return; }   // The student: his key is checked below
 try { sessionStorage.removeItem(AUTH); } catch(e){}
-if (window.SPBOOT && SPBOOT.mik()){   // Mikaeel, signed in through Computer Science or Design: no class login needed
-  const m = SPBOOT.mik(), nm = String(m.W.name || "Mikaeel").trim(), first = nm.split(/\s+/)[0];
+if (window.SPBOOT && SPBOOT.mik()){   // The student, signed in through Computer Science or Design: no class login needed
+  const m = SPBOOT.mik(), nm = String(m.W.name || "Student").trim(), first = nm.split(/\s+/)[0];
   const L = m.G.link || {}, dk = (L.cs && L.cs.dk) || (m.G.acct && m.G.acct.dk) || (L.design && L.design.pw) || nm;
   hex("uk-mik|" + dk).then(h => { sessionStorage.setItem(AUTH, JSON.stringify({ name: first, key: nm.toLowerCase(), pin: h.slice(0, 16), mik: true, full: nm, at: Date.now() })); location.reload(); });
   return;
@@ -275,7 +275,7 @@ const GEN = window.UK_GEN || { make(){ return null; }, has(){ return false; } };
 /* ---------- who is signed in (the sign-in script above set UK_AUTH) ---------- */
 const AUTHD = window.UK_AUTH; if (!AUTHD) return;
 const G = null;
-const ACCT = { course:"uk", name: AUTHD.mik ? (AUTHD.full || AUTHD.name) : "Mahaira20 · " + AUTHD.name, email:"" };
+const ACCT = { course:"uk", name: AUTHD.mik ? (AUTHD.full || AUTHD.name) : atob("TWFoYWlyYTIw") + " · " + AUTHD.name, email:"" };
 const FIRST = AUTHD.name.split(/\s+/)[0];
 $("whoLine").textContent = AUTHD.name + " · Year 8 and Year 10";
 
@@ -313,7 +313,7 @@ const Cloud = (() => {
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const pipe = async (u8, st) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(st)).arrayBuffer());
   const canZip = typeof CompressionStream === "function" && typeof DecompressionStream === "function";
-  async function secrets(){ return ["uk|mahaira20|" + AUTHD.key + "|" + AUTHD.pin]; }
+  async function secrets(){ return ["uk|" + atob("bWFoYWlyYTIw") + "|" + AUTHD.key + "|" + AUTHD.pin]; }
   async function idFor(sec){ const raw = await sha("sdc-study-key|" + sec);
     return { id: hex(await sha("sdc-study-id|" + sec)).slice(0, 32), key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]) }; }
   async function seal(k, text){ let body = TE.encode(text), flag = 0; if (canZip){ body = await pipe(body, new CompressionStream("gzip")); flag = 1; }
