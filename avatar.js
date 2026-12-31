@@ -94,6 +94,26 @@ async function list(sigJwk){
   return res;
 }
 const sameName = n => words(n).join(" ");
+/* ---- after the old sign-in has stopped (SDC.OLD_OFF): may this correct old sign-in still be used, once, to get an avatar? ----
+   Yes if the teacher has just reset the account, or has approved a request for a student who has no avatar. Otherwise no. */
+async function oldGate(p){
+  await SDC.clockReady; if (!SDC.oldOff() || SDC.isTester(p.email) || p.temp) return { ok:true };
+  try { const b = JSON.parse(sessionStorage.getItem("av_bond") || "null"); if (b && p.ds && b.email === p.ds) return { ok:true }; } catch(e){}   // linking a Design account to its avatar
+  let o = null, rev = 0; try { if (p.dk){ await SDC.dirReady(); o = await mine(p.dk); rev = await (p.ds ? PPSync.design : PPSync).revokedAt(p.dk); } } catch(e){ return { ok:false, msg:"Your account couldn't be checked just now. Check the internet connection and try again." }; }
+  if (rev > (o ? o.at : SDC.OLD_OFF)) return { ok:true };
+  if (o) return { ok:false, msg:"Your old sign-in has stopped working. Sign in with your avatar name and avatar password. Forgotten the name? Press the \"Forgot your avatar name\" button. Forgotten the password? Ask your teacher to reset it." };
+  try { const q = JSON.parse(sessionStorage.getItem("av_pass") || "null"); if (q && Date.now() - q.at < 3600000 && (!q.n || q.n === sameName(p.name))) return { ok:true }; } catch(e){}
+  return { ok:false, none:true, msg:"Old sign-ins stopped on Sunday 10 January 2027. If you have an avatar, use its name and password. If you don't have one yet, ask your teacher." };
+}
+/* the first avatar sign-in after that date also switches the old PIN or password off in the online records, for every copy of the site.
+   Order matters: the avatar's own key is renewed and read back first, so a student can never be left with neither. */
+async function retireOld(a, pw, dk, ds){
+  try { await SDC.clockReady; if (!SDC.oldOff()) return; const sp = ds ? PPSync.design : PPSync; if ((await sp.revokedAt(dk)) >= SDC.OLD_OFF) return;
+    const o = await mine(dk); if (!o || o.a !== a) return; const t = Date.now();
+    await PPSync.avatarWrap(key(a), pw, dk, ds, t + 2000); await saveMine(dk, { a, at:t + 2000 }); SDC.flush();
+    for (let i = 0; i < 20; i++){ await wait(3000); try { const x = await PPSync.avatarOpen(key(a), pw), m = await mine(dk); if (x && x.dk === dk && x.ver >= t + 2000 && m && m.at >= t + 2000){ localStorage.setItem(await doneKey(dk), JSON.stringify({ a, at:t + 2000 })); await sp.revokeBefore(dk, t); return; } } catch(e){} }
+  } catch(e){}
+}
 
 /* ---- the pop-up ---- */
 const pick = l => l[crypto.getRandomValues(new Uint32Array(1))[0] % l.length];
@@ -128,7 +148,7 @@ async function offer(p){
     + '<form autocomplete="off"><label style="display:block;font-weight:700">Make up a password<input name="a" type="password" autocomplete="new-password" style="' + inp + '"></label><p style="margin:5px 0 10px;font-size:13.5px;color:#5B6782">At least 10 characters with a letter and a number. Three random words and a number work well.</p>'
     + '<label style="display:block;font-weight:700">Type it again<input name="b" type="password" autocomplete="new-password" style="' + inp + '"></label>'
     + '<div data-m role="status" aria-live="polite" style="min-height:1.4em;margin-top:8px;font-weight:700;color:#C0283A;font-size:14.5px"></div><button data-go style="' + btn + '">Save my avatar</button></form>' + later);
-  bindLater();
+  bindLater(); if (SDC.oldOff()){ const l = bg.querySelector("[data-later]"); if (l) l.remove(); }   // no other way to sign in any more
   const f = bg.querySelector("form"), m = bg.querySelector("[data-m]"), go = bg.querySelector("[data-go]"); f.a.focus();
   f.onsubmit = async ev => {
     ev.preventDefault(); const pw = f.a.value, say = (t, ok) => { m.style.color = ok ? "#1E8A55" : "#C0283A"; m.textContent = t; };
@@ -139,7 +159,7 @@ async function offer(p){
       await PPSync.avatarWrap(key(a), pw, p.dk, p.ds); await PPSync.flush();
       let ok = false; for (let i = 0; i < 14 && !ok; i++){ await wait(i ? 3000 : 1500); try { ok = (await PPSync.findKey(key(a), pw)) === p.dk; } catch(e){} }   // only say "ready" once it really opens this account
       if (!ok) throw new Error("slow");
-      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); await saveForStaff(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a); try { localStorage.setItem(await doneKey(p.dk), JSON.stringify({ a, at })); } catch(e){}
+      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); await saveForStaff(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a); SDC.patchGate({ avName:a }); try { localStorage.setItem(await doneKey(p.dk), JSON.stringify({ a, at })); } catch(e){}
       box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><h2 style="margin:6px 0">You\'re all set!</h2><p style="margin:0 0 10px">Sign in with</p><p class="notranslate" translate="no" style="margin:0;font-size:26px;font-weight:900;color:#DC2B3E">' + esc(a) + '</p><p style="margin:10px 0 0">and the password you just made. Forgot your avatar name? Ask your teacher.</p></div><button type="button" style="' + btn + '">Carry on</button>');
       bg.querySelector("button").onclick = close; bg.querySelector("button").focus();
     } catch(e){
@@ -154,17 +174,19 @@ let looked = "", tries = 0;
 const doneKey = async dk => "sdc_avset_" + (await mineId(dk)).slice(0, 16);
 async function check(){
   try {
-    if (open || !window.PPSync || !PPSync.avatarOpen || sessionStorage.getItem("av_later")) return;
+    if (open || !window.PPSync || !PPSync.avatarOpen || (sessionStorage.getItem("av_later") && !SDC.oldOff())) return;
     const g = SDC.gate(), p = g && g.av; if (!p || !p.dk || !p.name || !g.logged || !eligible(p.name) || SDC.isTester(p.email) || looked === p.dk) return;
-    if (document.querySelector('[role="dialog"], .modal-bg')) return;   // another message is open: ask afterwards
+    await SDC.clockReady; if (document.querySelector('[role="dialog"], .modal-bg')) return;   // another message is open: ask afterwards
     looked = p.dk; const K = await doneKey(p.dk); let o = null;
     try { await SDC.dirReady(); try { o = JSON.parse(localStorage.getItem(K) || "null"); } catch(e){} if (!o || !is(o.a)) o = await mine(p.dk);
-      if (o){ remember(p.name, o.a); try { localStorage.setItem(K, JSON.stringify({ a:o.a, at:o.at })); } catch(e){}
+      if (o){ remember(p.name, o.a); SDC.patchGate({ avName:o.a }); try { localStorage.setItem(K, JSON.stringify({ a:o.a, at:o.at })); } catch(e){}
         if ((await (p.ds ? PPSync.design : PPSync).revokedAt(p.dk)) <= o.at) return; }   // the teacher has reset this account since: same avatar, new password
     } catch(e){ if (++tries < 5) looked = ""; return; }   // couldn't be read: try again in a moment
     offer(Object.assign({}, p, o ? { a:o.a } : {}));
   } catch(e){}
 }
 if (!/admin\.html/.test(location.pathname)) setInterval(check, 2500);
-return { is, name, icon, key, eligible, mine, list, forStaff, addStaffCopies, confirm, keysOf, sameName, lastFor, remember, pwProblem, _check: check };
+/* "Get my avatar now" on the reminder */
+function now(){ try { sessionStorage.removeItem("av_later"); } catch(e){} looked = ""; tries = 0; check(); }
+return { now, oldGate, retireOld, is, name, icon, key, eligible, mine, list, forStaff, addStaffCopies, confirm, keysOf, sameName, lastFor, remember, pwProblem, _check: check };
 })();

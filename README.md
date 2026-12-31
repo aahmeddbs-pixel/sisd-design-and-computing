@@ -92,3 +92,12 @@ One sign-in page for the Computer Science (Python Pathways), Design and IT cours
 - The old GitHub Pages address sends everyone there (`move.js`, `moving.html`, `arrive.html`). To go back to the old site: set `MODE` to `"off"` in `move.js` and publish.
 - Fallback copy from before the move: branch `backup-before-vercel-2026-12-31` in each repository.
 - Study Plus loads `islam-gate.js` and `famail.js` from the `mental-maths` site, and the family planner pages there load `planner-session.js` from here: both stay public until that is changed.
+
+## Old sign-in stops: 00:00, Sunday 10 January 2027 (Dubai time)
+
+- The date is `OLD_OFF` in `sdc.js`. It is checked against the website's own clock, so changing a computer's clock does not get round it. To postpone, change that one line, push, and redeploy.
+- Before the date: students see a reminder when they open the app, after signing in, and when they return to the tab (at most every 5 minutes).
+- After the date: students need their avatar name and avatar password. Staff, the test student and Study Plus UK are not affected.
+- A student with no avatar asks their teacher from the sign-in page. Approve lets them sign in once with the old details (one hour) and they must make an avatar.
+- A student who forgot the avatar password: the teacher resets the PIN or password as usual. It opens once, and the student chooses a new avatar password.
+- The first avatar sign-in after the date also switches the old PIN or password off in the online records (`retireOld` in `avatar.js`). Turning the date back does not bring those old ones back: the teacher resets the account instead.

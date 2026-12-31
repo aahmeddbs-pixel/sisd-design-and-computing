@@ -811,6 +811,48 @@ async function resetDone(r){
   if (!VERIFY.url || offline()) return false;
   try { const x = await jsonp({ a:"notify", k:"reset-done", e:normEmail(r.email), n:String(r.name || "").slice(0, 80), c:r.course || "design", s:String(r.secret || "") }, 20000); return !!(x && x.ok); } catch(e){ return false; }
 }
+/* ---------- the old sign-in (name + PIN, email or username + password) stops for students at 00:00 on Sunday 10 January 2027, Dubai time ----------
+   The time comes from the website's own server, so a wrong or changed computer clock makes no difference. To move the date, change OLD_OFF.
+   Not affected: staff, the test student, and the separate Study Plus UK sign-in. */
+const OLD_OFF = Date.parse("2027-01-10T00:00:00+04:00");
+let clockOff = 0; try { clockOff = +sessionStorage.getItem("sdc_clk") || 0; } catch(e){}
+const clockReady = (async () => { if (offline()) return; const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+  try { const r = await fetch(PORTAL + "alive.json?" + Date.now(), { cache:"no-store", signal:c.signal }), d = Date.parse(r.headers.get("date") || ""); if (d){ clockOff = Math.abs(d - Date.now()) > 90000 ? d - Date.now() : 0; try { sessionStorage.setItem("sdc_clk", String(clockOff)); } catch(e){} } } catch(e){} clearTimeout(t); })();
+const now = () => Date.now() + clockOff, oldOff = () => now() >= OLD_OFF;
+/* the reminder: when the app is opened, after signing in, and when the student comes back to the tab (at most every 5 minutes) */
+(function oldNotice(){
+  if (!/^\/(portal|sisd-design-and-computing)\/(index\.html|study\.html)?$|^\/python-pathways\/(index\.html|game-dev\.html)?$|^\/myp-design-curriculum-pathways\/(index\.html)?$/.test(location.pathname) || offline()) return;
+  const K = "sdc_ntc", GAP = 5 * 60000; let due = true, since = Date.now(), st = {}; try { st = JSON.parse(sessionStorage.getItem(K) || "{}"); } catch(e){}
+  if (Date.now() - (st.t || 0) < GAP) due = false;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (st.t || 0) >= GAP){ due = true; since = Date.now(); } });
+  const h = t => String(t == null ? "" : t).replace(/[&<>"]/g, x => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[x]));
+  function show(g, inn){
+    const A = window.Avatar, who = inn ? ((g.av && g.av.name) || (g.link && g.link.cs && g.link.cs.name) || (g.acct && g.acct.name) || "") : "", av = inn ? g.avName || (A && who ? A.name(A.lastFor(who)) : "") : "", days = Math.ceil((OLD_OFF - now()) / 86400000);
+    const can = inn && !av && A && g.av, bg = document.createElement("div"); bg.id = "oldNote"; bg.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(15,28,51,.6);display:flex;align-items:center;justify-content:center;padding:16px;font:16px/1.5 Arial,Helvetica,sans-serif";
+    const b1 = "width:100%;font:800 16px Arial,Helvetica,sans-serif;padding:13px;border:0;border-radius:10px;background:#DC2B3E;color:#fff;cursor:pointer;margin-top:12px", b2 = "width:100%;font:700 15px Arial,Helvetica,sans-serif;padding:11px;border:0;border-radius:10px;background:#EEF1F7;color:#1B2D4E;cursor:pointer;margin-top:8px";
+    bg.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Your sign-in is changing" style="background:#fff;color:#16223A;border-radius:16px;border-top:8px solid #DC2B3E;max-width:430px;width:100%;padding:20px 22px;box-sizing:border-box;box-shadow:0 12px 40px rgba(0,0,0,.35);max-height:92vh;overflow:auto;text-align:center">
+      <h2 style="margin:0 0 8px;font-size:22px">⏰ Your sign-in is changing</h2><p style="margin:0 0 10px">Your old way of signing in stops working on <b>Sunday 10 January 2027</b>${days > 0 ? ` (${days === 1 ? "tomorrow" : "in " + days + " days"})` : ""}. After that, only your <b>avatar name and avatar password</b> will work.</p>
+      ${av ? `<p style="margin:0;color:#5B6782;font-weight:700">Your avatar name is</p><p class="notranslate" translate="no" style="margin:0 0 8px;font-size:28px;font-weight:900;color:#DC2B3E">${h(A ? A.icon(av) + " " : "")}${h(av)}</p><p style="margin:0">Remember it, or write it somewhere safe at home. Never share your password.</p>`
+        : inn ? `<p style="margin:0"><b>You don't have an avatar yet.</b> ${can ? "It takes one minute: get your avatar name and make a password." : "You get one when you sign in to Computer Science. If you only take Design or IT, you get it there."}</p>`
+        : `<p style="margin:0"><b>Have an avatar?</b> Remember its name, or write it somewhere safe at home. <b>No avatar yet?</b> Sign in now and you will be given one.</p>`}
+      ${can ? `<button type="button" data-get style="${b1}">Get my avatar now</button><button type="button" data-ok style="${b2}">Later</button>` : `<button type="button" data-ok style="${b1}">OK, I understand</button>`}</div>`;
+    const last = document.activeElement; document.body.appendChild(bg);
+    const close = () => { bg.remove(); try { last && last.focus && last.focus(); } catch(e){} };
+    bg.querySelector("[data-ok]").onclick = close; const get = bg.querySelector("[data-get]"); if (get) get.onclick = () => { close(); A.now(); };
+    bg.addEventListener("keydown", e => { if (e.key === "Escape") close(); }); (get || bg.querySelector("[data-ok]")).focus();
+  }
+  setInterval(() => { try {
+    if (document.hidden || oldOff() || !document.body || document.getElementById("oldNote")) return;
+    const g = gate(), inn = !!(g && g.logged), who = inn ? String(g.at || "") + "|" + (((g.acct || g.who || {}).name) || "") : "";
+    if (g && (g.mode === "staff" || isTester((g.acct || g.who || {}).email))) return;
+    const id = who.split("|").slice(1).join("|"); if (inn && st.who !== id){ if (!due) since = Date.now(); due = true; }   // just signed in
+    if (!due) return;
+    if (document.querySelector('[role="dialog"], .modal-bg, #avPop, #avAsk, #psRefl, #psRwarn, #islGate')) return;   // one message at a time
+    let later = false; try { later = !!sessionStorage.getItem("av_later"); } catch(e){}
+    if (inn && window.Avatar && g.av && !g.avName && !later && Date.now() - since < 25000) return;   // the avatar pop-up comes first
+    due = false; st = { t:Date.now(), who:inn ? id : st.who || "" }; try { sessionStorage.setItem(K, JSON.stringify(st)); } catch(e){} show(g || {}, inn);
+  } catch(e){} }, 1500);
+})();
 /* forgotten avatar name (31 Dec 2026): the student asks here and waits. The request goes to the teacher's dashboard; when the
    teacher presses Approve, the avatar name appears on THIS screen only: it is locked with a key made in this browser tab.
    No email address is asked for or sent. The number lets the teacher check that the student in front of them is the one asking. */
@@ -847,13 +889,14 @@ async function avatarDialog(o){
   };
   const show = d => {
     if (d.a) box(`<div style="text-align:center"><h2 style="margin:0 0 4px;font-size:22px">✅ Your teacher approved</h2><p style="margin:0;color:#5B6782;font-weight:700">Your avatar name is</p><div class="notranslate" translate="no" id="avShown" style="font-size:34px;font-weight:900;color:#DC2B3E;margin:4px 0 8px">${h((window.Avatar ? Avatar.icon(d.a) + " " : "") + d.a)}</div><p style="margin:0 0 14px;font-size:15px">Sign in with this name and your avatar password. Forgot the password too? Ask your teacher to reset your PIN or password.</p><button type="button" id="avX" style="${b1}">OK, I'll remember it</button></div>`);
-    else box(`<div style="text-align:center"><h2 style="margin:0 0 6px;font-size:22px">You don't have an avatar yet</h2><p style="margin:0 0 14px;font-size:15px">Sign in the way you usually do. You will be given an avatar name straight after.</p><button type="button" id="avX" style="${b1}">OK</button></div>`);
+    else box(`<div style="text-align:center"><h2 style="margin:0 0 6px;font-size:22px">You don't have an avatar yet</h2><p style="margin:0 0 14px;font-size:15px">Your teacher has approved. Sign in with your old details on this page now: you will be given an avatar name straight after. This works for one hour.</p><button type="button" id="avX" style="${b1}">OK</button></div>`);
+    if (!d.a && d.pass) try { sessionStorage.setItem("av_pass", JSON.stringify({ n:String(d.n || ""), at:Date.now() })); } catch(e){}
     q("#avX").onclick = () => { bg.remove(); try { if (d.a && o.onName) o.onName(d.a); } catch(e){} }; q("#avX").focus();
   };
   if (wait) return waiting(wait);
   let names = BASE_TEACHERS.slice(); try { (await teacherNames()).forEach(n => { if (!names.some(x => sameTeacher(x, n))) names.push(n); }); } catch(e){}
-  box(`<h2 style="margin:0 0 6px;font-size:22px">🦊 Forgot your avatar name?</h2>
-    <p style="margin:0 0 14px;color:#5B6782;font-size:14px">Ask your teacher here. When they approve, your avatar name appears on this screen.</p>
+  box(`<h2 style="margin:0 0 6px;font-size:22px">🦊 ${o.none ? "Ask your teacher for an avatar" : "Forgot your avatar name?"}</h2>
+    <p style="margin:0 0 14px;color:#5B6782;font-size:14px">${o.none ? "When they approve, you can sign in once with your old details and get your avatar." : "Ask your teacher here. When they approve, your avatar name appears on this screen."}</p>
     <label style="${lb}">Your full name<input id="avName" autocomplete="off" style="${fs}" placeholder="First and last name" value="${h(o.name || "")}"></label>
     <label style="${lb}">Your grade<select id="avGrade" style="${fs}"><option value="">Choose</option>${[6,7,8,9,10,11,12].map(g => `<option value="${g}">Grade ${g}</option>`).join("")}</select></label>
     <label style="${lb}">Your teacher<select id="avTeacher" style="${fs}"><option value="">Choose</option>${names.map(n => `<option${o.teacher && sameTeacher(o.teacher, n) ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>
@@ -1879,7 +1922,7 @@ const watch = (() => {
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
 return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, nameCode, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
-  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, avatarDialog, sealApproval, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
+  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, avatarDialog, sealApproval, OLD_OFF, now, oldOff, clockReady, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
 /* ---------- Readable everywhere: light mode, dark mode, any screen ----------

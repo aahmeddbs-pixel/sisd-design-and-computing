@@ -9,11 +9,11 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
-<script src="/python-pathways/pp-sync.js?v=20261231c1"></script>
+<script src="/python-pathways/pp-sync.js?v=20270110a"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261231c1"></script>
+<script src="sdc.js?v=20270110a"></script>
 <script src="staff-pw.js?v=20261231a"></script>
-<script src="avatar.js?v=20261231c1"></script>
+<script src="avatar.js?v=20270110a"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261231h"></script>
 <style>
 :root{
@@ -1352,13 +1352,13 @@ function renderAvatarReqs(){
   const all = students(), list = AVREQ.filter(r => !AVDONE[r.avq.id]).map(r => Object.assign(r, { s: reqStudent(all, r) })).filter(r => r.s ? canSee(r.s.teacher) : canSee(r.acct.teacher)).sort((a, b) => b.when - a.when);
   if (!list.length){ box.innerHTML = ""; return; }
   box.innerHTML = `<div class="card" style="margin:10px 0;border-left:6px solid #1B2D4E;padding:14px 16px"><h3 style="margin:0">🦊 Avatar requests (${list.length})</h3>
-    <p class="small muted" style="margin:4px 0 8px">These students forgot their avatar name and are waiting on their screen. Ask for their <b>number</b>, check it matches, then press <b>Approve</b>. Their avatar name appears on their screen. If you can't check who is asking, press Dismiss.</p>
+    <p class="small muted" style="margin:4px 0 8px">These students forgot their avatar name, or don't have one yet, and are waiting on their screen. Ask for their <b>number</b>, check it matches, then press <b>Approve</b>. Their avatar name appears on their screen. A student with no avatar can then sign in once to get one. If you can't check who is asking, press Dismiss.</p>
     <div class="scroll"><table class="tbl"><tr><th>Student</th><th>Number</th><th>Grade</th><th>Asked</th><th></th></tr>${list.map((r, i) => `<tr><td><b>${esc(r.s ? r.s.name : r.acct.name)}</b><div class="em">${esc((r.s && r.s.teacher) || r.acct.teacher || "")}${r.s ? "" : " · not on your list: check the spelling"}</div></td><td><b style="font-size:20px;color:#DC2B3E">${esc((r.avq && r.avq.code) || "")}</b></td><td>${esc(r.acct.grade || (r.s && r.s.grade) || "")}</td><td class="small">${esc(fmtDT(r.when))}</td>
       <td><div class="acts">${r.s && r.avq ? `<button class="btn sm" data-ra="${i}">✅ Approve</button>` : ""}<button class="btn ghost sm" data-rd="${i}">Dismiss</button></div></td></tr>`).join("")}</table></div></div>`;
   box.querySelectorAll("[data-ra]").forEach(b => b.onclick = async () => { const r = list[+b.dataset.ra]; b.disabled = true; b.textContent = "Approving…";
     try { const o = await avatarOf(r.s); if (o && o.ok === false){ toast("This avatar couldn't be confirmed. Ask the super admin to check it."); b.disabled = false; b.textContent = "✅ Approve"; return; }
-      SDC.sendRow("AVR", r.avq.id, await signAssign(await SDC.sealApproval(r.avq, { a:o ? o.a : "" }))); SDC.flush();
-      toast(o ? "Approved. " + r.s.name + "'s avatar name will appear on their screen in a few seconds." : r.s.name + " has no avatar yet. Their screen tells them to sign in the usual way."); avReqDone(r);
+      SDC.sendRow("AVR", r.avq.id, await signAssign(await SDC.sealApproval(r.avq, o ? { a:o.a } : { a:"", pass:1, n:Avatar.sameName(r.s.name) }))); SDC.flush();
+      toast(o ? "Approved. " + r.s.name + "'s avatar name will appear on their screen in a few seconds." : r.s.name + " has no avatar yet. They can now sign in once with their old details to get one."); avReqDone(r);
     } catch(e){ b.disabled = false; b.textContent = "✅ Approve"; toast(e.message === "keys" ? "Sign out and sign in again to approve avatar requests." : e.message || "Couldn't approve just now. Try again."); } });
   box.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => avReqDone(list[+b.dataset.rd]));
 }
