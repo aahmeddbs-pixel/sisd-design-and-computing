@@ -1,0 +1,149 @@
+/* Avatar usernames (31 Dec 2026, trial).
+   A student signs in once the usual way. A pop-up gives them an animal name ("Brave Falcon") and they choose a
+   password. From then on they can sign in with those two alone: no name, no email, no PIN.
+   - Every avatar name is checked against all the others before it is given out, so no two students share one.
+   - The avatar + password open the student's own work key (the same key their old sign-in opens), so nothing moves.
+     The old sign-in keeps working during the trial.
+   - Who has which avatar is locked with the super admin's key (super admin page → Avatars). Teachers' keys don't open it.
+   - TRIAL: only the names below (one-way codes, because this file is public) are asked. "ALL" = true asks everyone.
+   Needs sdc.js and python-pathways/pp-sync.js first. */
+window.Avatar = (function(){
+"use strict";
+if (!window.SDC) return null;
+const ALL = false, TRIAL = ["108aa8dfeb8f0c"];
+const FIRST = "Brave Swift Clever Lucky Golden Silver Happy Gentle Mighty Cosmic Calm Bright Jolly Royal Speedy Noble Magic Snowy Stormy Kind Bold Quick Turbo Rocket Super Mega Neon Lunar Solar Arctic Desert Jungle Ocean Thunder Bouncy Dancing Singing Flying Hidden Curious".split(" ");
+const LAST = { Falcon:"🦅", Eagle:"🦅", Hawk:"🦅", Tiger:"🐯", Dolphin:"🐬", Panda:"🐼", Lion:"🦁", Otter:"🦦", Owl:"🦉", Penguin:"🐧", Turtle:"🐢", Fox:"🦊", Koala:"🐨", Cheetah:"🐆", Leopard:"🐆", Gazelle:"🦌", Oryx:"🦌", Camel:"🐪", Whale:"🐳", Parrot:"🦜", Rabbit:"🐰", Seal:"🦭", Swan:"🦢", Zebra:"🦓", Giraffe:"🦒", Horse:"🐴", Bear:"🐻", Gecko:"🦎", Beaver:"🦫", Flamingo:"🦩", Raccoon:"🦝", Hedgehog:"🦔", Squirrel:"🐿️", Kangaroo:"🦘", Butterfly:"🦋", Octopus:"🐙" };
+const ANIMALS = Object.keys(LAST), TE = new TextEncoder(), X = SDC._internal, esc = SDC.esc;
+const hex = u8 => [...u8].map(v => v.toString(16).padStart(2, "0")).join("");
+const sha = async t => new Uint8Array(await crypto.subtle.digest("SHA-256", TE.encode(t)));
+const BY = {}; FIRST.forEach(a => ANIMALS.forEach(b => { BY[(a + b).toLowerCase()] = a + " " + b; }));
+/* "brave falcon", "BraveFalcon", " Brave  falcon " → "Brave Falcon"; anything else → "" */
+const name = t => BY[String(t || "").toLowerCase().replace(/[\s_-]+/g, "")] || "";
+const is = t => !!name(t);
+const icon = a => LAST[String(a).split(" ")[1]] || "🐾";
+const key = a => "avatar:" + a.toLowerCase().replace(/\s+/g, "");      // can never be the same as a student's own name
+const words = n => String(n || "").toLowerCase().split(/[^a-z\u0400-\u04ff]+/).filter(Boolean);
+function eligible(n){ const w = words(n); return ALL || (w.length > 1 && TRIAL.indexOf(SDC.nameCode(w[0] + " " + w[w.length - 1])) >= 0); }
+function pwProblem(pw, a){
+  if (pw.length < 10) return "Use at least 10 characters. Three random words and a number are easy to remember.";
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Use at least one letter and one number.";
+  const low = pw.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (a.toLowerCase().split(" ").some(w => low.includes(w))) return "Don't use your avatar name in your password.";
+  if (/password|passw0rd|qwerty|12345|iloveyou|abcdef|letmein/.test(low) || /^(.)\1+$/.test(low) || new Set(low).size < 5) return "That's too easy to guess. Choose something different.";
+  return "";
+}
+
+/* ---- this student's own avatar record, locked with their work key ---- */
+const aes = async (dk, use) => crypto.subtle.importKey("raw", await sha("sdc-av-key|" + dk), "AES-GCM", false, use);
+const mineId = async dk => hex(await sha("sdc-av-id|" + dk)).slice(0, 32);
+async function mine(dk){
+  const k = await aes(dk, ["decrypt"]);
+  for (const r of await SDC.rows("AVS", await mineId(dk), 10)){ try { const u = X.d64(r.text);
+    const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv:u.slice(0, 12) }, k, u.slice(12)))); if (o && is(o.a)) return o; } catch(e){} }
+  return null;
+}
+async function saveMine(dk, o){
+  const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, await aes(dk, ["encrypt"]), TE.encode(JSON.stringify(o))));
+  const u = new Uint8Array(12 + ct.length); u.set(iv); u.set(ct, 12); SDC.sendRow("AVS", await mineId(dk), X.e64(u));
+}
+/* ---- the super admin's list: only the super admin's key opens an entry. "m" proves the entry came from the student's own account ---- */
+const mac = async (dk, o) => { const k = await crypto.subtle.importKey("raw", await sha("sdc-av-mac|" + dk), { name:"HMAC", hash:"SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, TE.encode([o.n, o.e, o.a, o.at].join("|"))))); };
+const LIST = "list", ec = { name:"ECDH", namedCurve:"P-256" };
+async function saveForAdmin(dk, p){
+  const o = { n:p.name, e:p.email || "", g:String(p.grade || ""), t:p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o);
+  const P = SDC.SIG_PUB, pub = await crypto.subtle.importKey("jwk", { kty:P.kty, crv:P.crv, x:P.x, y:P.y, ext:true }, ec, false, []);
+  const eph = await crypto.subtle.generateKey(ec, true, ["deriveKey"]), e = await crypto.subtle.exportKey("jwk", eph.publicKey), iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await crypto.subtle.deriveKey({ name:"ECDH", public:pub }, eph.privateKey, { name:"AES-GCM", length:256 }, false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, k, TE.encode(JSON.stringify(o))));
+  SDC.sendRow("AV", LIST, X.e64(TE.encode(JSON.stringify({ x:e.x, y:e.y, iv:X.e64(iv), ct:X.e64(ct) }))));
+}
+/* super admin page: every entry, newest first per student. sigJwk = the super admin's private key; encJwk = the recovery key, used to check entries */
+async function list(sigJwk, encJwk){
+  const me = await crypto.subtle.importKey("jwk", { kty:sigJwk.kty, crv:sigJwk.crv, x:sigJwk.x, y:sigJwk.y, d:sigJwk.d, ext:true }, ec, false, ["deriveKey"]), out = {};
+  for (const r of await SDC.rows("AV", LIST, 5000)){ try {
+    const w = JSON.parse(X.b64ToText(r.text)), pub = await crypto.subtle.importKey("jwk", { kty:"EC", crv:"P-256", x:w.x, y:w.y, ext:true }, ec, false, []);
+    const k = await crypto.subtle.deriveKey({ name:"ECDH", public:pub }, me, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
+    const o = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv:X.d64(w.iv) }, k, X.d64(w.ct))));
+    if (!o || !o.n || !is(o.a)) continue; const id = words(o.n).join(" ");
+    (out[id] = out[id] || []).push(o); } catch(e){} }
+  const res = {}, rsa = encJwk ? await crypto.subtle.importKey("jwk", encJwk, { name:"RSA-OAEP", hash:"SHA-256" }, false, ["decrypt"]) : null;
+  for (const id of Object.keys(out)){
+    const L = out[id].sort((a, b) => b.at - a.at), dks = [];
+    if (rsa) try { const eid = hex(await sha("pp-e|" + String(L[0].n).trim().toLowerCase().replace(/\s+/g, " "))).slice(0, 32);
+      for (const r of await SDC.rows("E", eid, 60)){ try { dks.push(X.e64(new Uint8Array(await crypto.subtle.decrypt({ name:"RSA-OAEP" }, rsa, X.d64(r.text))))); } catch(e){} } } catch(e){}
+    let ok = null; for (const o of L){ for (const dk of new Set(dks)) if (!ok && await mac(dk, o) === o.m) ok = o; if (ok) break; }
+    res[id] = Object.assign({ ok: !!ok }, ok || L[0]);
+  }
+  return res;
+}
+const sameName = n => words(n).join(" ");
+
+/* ---- the pop-up ---- */
+const pick = l => l[crypto.getRandomValues(new Uint32Array(1))[0] % l.length];
+async function fresh(){   // a name nobody has. Throws if the online list can't be read: never guess
+  for (let i = 0; i < 30; i++){ const a = pick(FIRST) + " " + pick(ANIMALS); if (!(await PPSync.emailTaken(key(a)))) return a; }
+  throw new Error("none free");
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let open = false;
+function remember(n, a){ try { localStorage.setItem("pyl_lastAvatar", JSON.stringify({ n:sameName(n), a })); } catch(e){} }
+/* what to put in the sign-in box on this computer: the avatar, if the last student has one */
+function lastFor(n){ try { const o = JSON.parse(localStorage.getItem("pyl_lastAvatar") || "null"); if (o && o.n === sameName(n) && is(o.a)) return o.a; } catch(e){} return n || ""; }
+async function offer(p){
+  if (open) return; open = true;
+  const bg = document.createElement("div"); bg.id = "avPop";
+  bg.setAttribute("style", "position:fixed;inset:0;z-index:2147483600;background:rgba(15,28,51,.66);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;font:16px/1.45 Arial,Helvetica,sans-serif");
+  const inp = "display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px 12px;border:1.5px solid #C5CEDD;border-radius:10px;margin-top:4px;background:#fff;color:#16223A";
+  const btn = "width:100%;font:800 16px Arial,Helvetica,sans-serif;padding:13px;border:0;border-radius:10px;background:#DC2B3E;color:#fff;cursor:pointer;margin-top:12px";
+  const box = h => { bg.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Your avatar name" style="background:#fff;color:#16223A;border-radius:16px;max-width:420px;width:100%;padding:22px;box-shadow:0 12px 40px rgba(0,0,0,.35);margin:auto">' + h + "</div>"; };
+  const later = '<button type="button" data-later style="display:block;margin:10px auto 0;background:none;border:0;color:#5B6782;font:700 14px Arial,Helvetica,sans-serif;text-decoration:underline;cursor:pointer">Do this later</button>';
+  const close = () => { bg.remove(); open = false; }, bindLater = () => { const b = bg.querySelector("[data-later]"); if (b) b.onclick = () => { try { sessionStorage.setItem("av_later", "1"); } catch(e){} close(); }; };
+  document.body.appendChild(bg);
+  box('<p style="margin:0;text-align:center;font-weight:700">Choosing your avatar…</p>');
+  let a = p.a || "";
+  try {
+    const K = "av_pick_" + SDC.nameCode(sameName(p.name)); if (!a) try { a = name(localStorage.getItem(K)); } catch(e){}
+    if (a && !p.a && await PPSync.emailTaken(key(a))) a = "";
+    if (!a){ a = await fresh(); try { localStorage.setItem(K, a); } catch(e){} }
+  } catch(e){ box('<p style="margin:0 0 4px;font-weight:800">Your avatar isn\'t ready yet</p><p style="margin:0">The internet connection is slow just now. Carry on with your work: you\'ll be asked again next time.</p>' + '<button type="button" data-later style="' + btn + '">OK</button>'); bindLater(); return; }
+  box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><p style="margin:6px 0 0;color:#5B6782;font-weight:700">Your avatar name is</p><h2 class="notranslate" translate="no" style="margin:2px 0 6px;font-size:30px;color:#DC2B3E">' + esc(a) + '</h2>'
+    + '<p style="margin:0 0 12px;font-size:15px">Next time, sign in with this name and your own password. You won\'t need your school email or PIN.</p></div>'
+    + '<form autocomplete="off"><label style="display:block;font-weight:700">Make up a password<input name="a" type="password" autocomplete="new-password" style="' + inp + '"></label><p style="margin:5px 0 10px;font-size:13.5px;color:#5B6782">At least 10 characters with a letter and a number. Three random words and a number work well.</p>'
+    + '<label style="display:block;font-weight:700">Type it again<input name="b" type="password" autocomplete="new-password" style="' + inp + '"></label>'
+    + '<div data-m role="status" aria-live="polite" style="min-height:1.4em;margin-top:8px;font-weight:700;color:#C0283A;font-size:14.5px"></div><button data-go style="' + btn + '">Save my avatar</button></form>' + later);
+  bindLater();
+  const f = bg.querySelector("form"), m = bg.querySelector("[data-m]"), go = bg.querySelector("[data-go]"); f.a.focus();
+  f.onsubmit = async ev => {
+    ev.preventDefault(); const pw = f.a.value, say = (t, ok) => { m.style.color = ok ? "#1E8A55" : "#C0283A"; m.textContent = t; };
+    const bad = pwProblem(pw, a); if (bad) return say(bad); if (pw !== f.b.value) return say("The two passwords don't match.");
+    go.disabled = true; f.a.disabled = f.b.disabled = true; const lb = bg.querySelector("[data-later]"); if (lb) lb.style.display = "none"; say("Saving… this can take up to a minute.", true);
+    try {
+      if (!p.a && await PPSync.emailTaken(key(a))) throw new Error("taken");   // somebody got it in the last few minutes
+      await PPSync.avatarWrap(key(a), pw, p.dk); await PPSync.flush();
+      let ok = false; for (let i = 0; i < 14 && !ok; i++){ await wait(i ? 3000 : 1500); try { ok = (await PPSync.findKey(key(a), pw)) === p.dk; } catch(e){} }   // only say "ready" once it really opens this account
+      if (!ok) throw new Error("slow");
+      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a);
+      box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><h2 style="margin:6px 0">You\'re all set!</h2><p style="margin:0 0 10px">Sign in with</p><p class="notranslate" translate="no" style="margin:0;font-size:26px;font-weight:900;color:#DC2B3E">' + esc(a) + '</p><p style="margin:10px 0 0">and the password you just made. Forgot your avatar? Ask Mr. Ahmed.</p></div><button type="button" style="' + btn + '">Carry on</button>');
+      bg.querySelector("button").onclick = close; bg.querySelector("button").focus();
+    } catch(e){
+      go.disabled = false; f.a.disabled = f.b.disabled = false; if (lb) lb.style.display = "block";
+      if (e.message === "taken"){ try { localStorage.removeItem("av_pick_" + SDC.nameCode(sameName(p.name))); } catch(x){} open = false; bg.remove(); return offer(p); }
+      say("That didn't save yet. Check the internet and press Save again. Your usual sign-in still works.");
+    }
+  };
+}
+/* after a sign-in (Computer Science or Design), once the student's own account is open */
+let looked = "";
+async function check(){
+  try {
+    if (open || !window.PPSync || !PPSync.avatarWrap || sessionStorage.getItem("av_later")) return;
+    const g = SDC.gate(), cs = g && g.link && g.link.cs; if (!cs || !cs.dk || !cs.name || !g.logged || !eligible(cs.name) || looked === cs.dk) return;
+    looked = cs.dk; let o; try { await SDC.dirReady(); o = await mine(cs.dk); } catch(e){ looked = ""; return; }   // couldn't be read: try again in a moment
+    if (o){ remember(cs.name, o.a); return; }
+    offer({ name:cs.name, email:cs.email, grade:cs.grade, teacher:cs.teacher, dk:cs.dk });
+  } catch(e){}
+}
+if (!/admin\.html/.test(location.pathname)) setInterval(check, 2500);
+return { is, name, icon, key, eligible, mine, list, sameName, lastFor, remember, pwProblem, _check: check };
+})();
