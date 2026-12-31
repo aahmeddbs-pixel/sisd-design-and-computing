@@ -85,3 +85,10 @@ One sign-in page for the Computer Science (Python Pathways), Design and IT cours
 - Code: `staff-pw.js`, used by `admin.html` and the Design course's teacher sign-in. A change is signed with the teacher's own key and saved as a `TP` row in the sync sheet; only a slow one-way check of the password is stored.
 - Forgotten password: Super admin → Teachers → **Reset password** gives a temporary one that must be replaced at the next sign-in.
 - Teachers stay signed in to the Design teacher tools for 12 hours at most.
+
+
+## Hosting (31 Dec 2026)
+- Live address: https://design-and-computing.vercel.app (Vercel project `sisd-design-and-computing`). It is a copy built from the `main` branch of the three course repositories. **After any push here, the Vercel project has to be deployed again** or users won't see the change.
+- The old GitHub Pages address sends everyone there (`move.js`, `moving.html`, `arrive.html`). To go back to the old site: set `MODE` to `"off"` in `move.js` and publish.
+- Fallback copy from before the move: branch `backup-before-vercel-2026-12-31` in each repository.
+- Study Plus loads `islam-gate.js` and `famail.js` from the `mental-maths` site, and the family planner pages there load `planner-session.js` from here: both stay public until that is changed.

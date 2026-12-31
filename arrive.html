@@ -6,8 +6,8 @@
 /* the new address's half of the move: takes this browser's records from the old address only, and never replaces newer work with older */
 (function(){
 "use strict";
-const OLD = window.__moveOld || "https://aahmeddbs-pixel.github.io", src = window.opener;
-const OURS = /^(pyl_|sdc_|sisdDesignStudio|sp_|spx|uk_|esp_|gd7_|vs_script_|av_pick_|seal_|cb2050_|pphint|pp_)/, P = t => { try { return JSON.parse(t); } catch(e){ return null; } };
+const OLDS = ["https://aahmeddbs-pixel.github.io", "https://sisd-" + "design-and-computing.vercel.app", "https://design-computing-test.vercel.app"], src = window.opener;
+const OURS = /^(pyl_|sdc_|sisdDesignStudio|sp_|spx|uk_|esp_|gd7_|vs_script_|av_pick_|seal_|cb2050_|pphint|pp_|fam_link$|fam_mailq2$|isl_done$)/, P = t => { try { return JSON.parse(t); } catch(e){ return null; } };
 if (!src){ location.replace("./"); return; }
 const solved = s => Object.values((s && s.solved) || {}).filter(Boolean).length, score = s => solved(s) * 100 + (((s.prac || {}).done || []).length) + ((s.submissions || []).length) * 50 + Object.keys(s.days || {}).length;   // as in python-pathways
 function mergeProg(a, b){ const out = JSON.parse(JSON.stringify(a)); out.lessons = out.lessons || {};
@@ -26,6 +26,7 @@ function plan(it){
     }
     if (mine == null){ out[k] = theirs; return; }
     if (mine === theirs) return;
+    if (k === "fam_link"){ out[k] = theirs; return; }   // the planner gives this device its link on the old address
     const a = P(mine), b = P(theirs);
     if (k === "pyl_accounts" && a && b){ Object.keys(b).forEach(n => { a[n] = a[n] ? Object.assign({}, b[n], a[n]) : b[n]; }); out[k] = JSON.stringify(a); return; }
     if (/^pyl_/.test(k) && a && b && a.lessons && b.lessons){ out[k] = JSON.stringify(mergeProg(a, b)); touched.push(k); return; }
@@ -38,15 +39,15 @@ function plan(it){
 }
 let used = false;
 window.addEventListener("message", e => {
-  if (e.origin !== OLD || e.source !== src || !e.data || e.data.t !== "data" || used) return; used = true;
+  if (OLDS.indexOf(e.origin) < 0 || e.source !== src || !e.data || e.data.t !== "data" || used) return; used = true; const from = e.origin;
   const before = {};
   try {
     const out = plan(e.data.items || {});
     Object.keys(out).forEach(k => { before[k] = localStorage.getItem(k); localStorage.setItem(k, out[k]); });
     if (Object.keys(out).some(k => localStorage.getItem(k) !== out[k])) throw new Error("check");
-    src.postMessage({ t:"done" }, OLD);
-  } catch(x){ Object.keys(before).forEach(k => { try { before[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[k]); } catch(e){} }); src.postMessage({ t:"fail" }, OLD); }
+    src.postMessage({ t:"done" }, e.origin);
+  } catch(x){ Object.keys(before).forEach(k => { try { before[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, before[k]); } catch(e){} }); src.postMessage({ t:"fail" }, from); }
 });
-src.postMessage({ t:"ready" }, OLD);
+src.postMessage({ t:"ready" }, "*");
 })();
 </script></body></html>

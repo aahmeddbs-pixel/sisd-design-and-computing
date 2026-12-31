@@ -4,7 +4,7 @@
    (Extensions → Apps Script), then Deploy → New deployment → Web app → Execute as: Me,
    Who has access: Anyone → Deploy, and send the Web app URL to be connected. */
 
-const SITE = "https://aahmeddbs-pixel.github.io/sisd-design-and-computing/";
+const SITE = "https://design-and-computing.vercel.app/portal/";
 const DOMAIN = /^[^\s@]+@sisd\.ae$/i;
 const LINK_HOURS = 48;          // a link works for 2 days
 const MAX_PER_HOUR = 3;         // emails to one address per hour
@@ -763,7 +763,7 @@ function admUrl_(){ return ScriptApp.getService().getUrl(); }
 /* The email button opens this page on the GitHub site, which talks to this script in the background (like the
    dashboard does). Opening the script's own link directly fails with "page not found" on phones and browsers that are
    signed in to a Google account, so the approval page no longer lives here. */
-const ADM_PAGE = "https://aahmeddbs-pixel.github.io/sisd-design-and-computing/approve.html";
+const ADM_PAGE = "https://design-and-computing.vercel.app/portal/approve.html";
 function admH_(s){ return String(s || "").replace(/[&<>"']/g, function(c){ return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function admWhen_(){ return Utilities.formatDate(new Date(), "Asia/Dubai", "EEE d MMM yyyy, HH:mm") + " (Dubai time)"; }
 function admRate_(key, max){ const c = CacheService.getScriptCache(), n = +(c.get(key) || 0); if (n >= max) return false; c.put(key, String(n + 1), 3600); return true; }
