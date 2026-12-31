@@ -37,7 +37,7 @@
     at the end and when the page closes. ok:1 only once the block's time and questions are met; the planner works out make-up and penalties. */
  const planTick=(upd,closing)=>{try{if(!S||!S.pi||!S.pdy)return;
   const m=Math.round(S.active/60000),q=(S.qn||0)+(S.oq||0),sc=q?Math.round(((S.right||0)+(S.or||0))/q*100):0,ok=gate().ok?1:0;
-  const sig=m+'|'+q+'|'+ok;if(S.tsig===sig&&!closing)return;S.tsig=sig;if(ok)S.ticked=1;save();
+  const sig=m+'|'+q+'|'+ok;if(S.tsig===sig)return;   // 31 Dec 2026: nothing new, nothing sent (keeps the planner's store from overflowing)S.tsig=sig;if(ok)S.ticked=1;save();
   window.FAMNET&&FAMNET.tick({k:S.pk,d:S.pdy,i:S.pi,sid:String(S.t0),m,q,sc,ok,at:now()},closing);}catch(e){}};
  const otMax=()=>S.ps*2*60000;   // extra time keeps counting after the session is complete, up to double the block
  function overtime(t){
@@ -45,7 +45,7 @@
   if(S.active>=otMax()||t-S.t0>=otMax()+1800000){S.otEnd=1;save();planTick(true);ui();return false;}
   try{if(cfg.subj&&S.gk&&cfg.subj()!==S.gk)return false;}catch(e){}   // only while still on the same subject
   const vis=!document.hidden,foc=document.hasFocus()||(document.activeElement&&document.activeElement.tagName==='IFRAME');
-  if(vis&&foc&&t-lastAct<=IDLE){S.active+=1000;S.ot=(S.ot||0)+1000;if(S.ot%300000===0){save();planTick(true);}if(S.ot%5000===0)save();ui();}
+  if(vis&&foc&&t-lastAct<=IDLE){S.active+=1000;S.ot=(S.ot||0)+1000;if(S.ot%600000===0){save();planTick(true);}if(S.ot%5000===0)save();ui();}
   return true;}
  const ended=()=>{if(S.sent)return;planTick();S.sent=1;S.endAt=now();save();repSend(S.ended);try{cfg.onEnd&&cfg.onEnd(summary())}catch(e){}};
  function verdict(){
@@ -122,7 +122,7 @@
   if(speaking||(vis&&document.activeElement&&document.activeElement.tagName==='IFRAME'))lastAct=t; // listening to Read to me, or watching an embedded video
   if(vis&&foc&&!S.awayAt){
    if(t-lastAct>IDLE){if(!S.idleAt)S.idleAt=lastAct+IDLE;}
-   else{if(S.idleAt)endIdle();S.active+=1000;if(S.active%300000===0)planTick();}
+   else{if(S.idleAt)endIdle();S.active+=1000;if(S.active%600000===0)planTick();}
   }
   if(S.pc==='lesson'&&!S.doneAt&&S.active>=minMs()){S.doneAt=t;S.what='lesson';S.ended='done';save();ui();modal('⏰ Time is up!','Well done, '+S.who+'. You stayed on task for '+dur(S.active)+'.','#1E8A55');push('Session complete: '+S.who,stats());ended();return;}
   if(S.active>=plannedMs()||t-S.t0>=plannedMs()+1800000)finish();   // most active time reached, or far too long on the clock
