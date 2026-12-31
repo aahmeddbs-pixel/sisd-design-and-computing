@@ -11,6 +11,7 @@
 <script src="/python-pathways/pp-sync.js?v=20261222sync"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
 <script src="sdc.js?v=20261222sync"></script>
+<script src="staff-pw.js?v=20261231a"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261207sa"></script>
 <style>
 :root{
@@ -90,7 +91,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
 </head>
 <body>
 <header class="top"><div class="in"><span class="logo">SISD</span><span class="brand">Design and Computing · Admin</span>
-  <span class="sp" id="langSlot"></span><a href="./">Student sign-in page</a><a href="/python-pathways/admin.html">CS admin</a><button id="outBtn" class="hidden">Lock</button></div></header>
+  <span class="sp" id="langSlot"></span><a href="./">Student sign-in page</a><a href="/python-pathways/admin.html">CS admin</a><button id="cpBtn" class="hidden">🔑 Change password</button><button id="outBtn" class="hidden">Lock</button></div></header>
 <main>
   <!-- LOCKED -->
   <div id="locked" class="card login">
@@ -101,7 +102,19 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
       <label class="f" for="tEmail">School email</label><input class="t" id="tEmail" type="email" autocomplete="username" placeholder="firstname.lastname@sisd.ae">
       <label class="f" for="tPw">Password</label><input class="t" id="tPw" type="password" autocomplete="current-password">
       <div id="tMsg"></div>
+      <p class="muted small" style="margin-top:8px">Forgotten it? Ask the super admin for a temporary password.</p>
       <button class="btn" id="tGo" style="margin-top:14px;width:100%;justify-content:center">Sign in</button>
+    </div>
+    <div id="l-newpw" class="hidden">
+      <h2 style="margin-top:14px">Choose a new password</h2>
+      <p class="muted small" id="npWhy"></p>
+      <label class="f" for="npA">New password</label><input class="t" id="npA" type="password" autocomplete="new-password">
+      <label class="f" for="npB">Type it again</label><input class="t" id="npB" type="password" autocomplete="new-password">
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="npShow"> Show what I'm typing</label>
+      <ul id="npRules" class="small" style="list-style:none;padding:0;margin:10px 0 0" aria-live="polite"></ul>
+      <div id="npMsg"></div>
+      <button class="btn" id="npGo" style="margin-top:14px;width:100%;justify-content:center">Save my new password</button>
+      <button class="btn ghost" id="npX" style="margin-top:8px;width:100%;justify-content:center">Cancel</button>
     </div>
     <div id="l-request" class="hidden">
       <p class="muted small">Teachers ask once. The super admin approves you and chooses which classes you see. The same email and password also work in the Design teacher tools.</p>
@@ -110,7 +123,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
       <label class="f" for="rEmail">School email</label><input class="t" id="rEmail" type="email" autocomplete="username" placeholder="firstname.lastname@sisd.ae">
       <label class="f" for="rPw">Choose a password</label><input class="t" id="rPw" type="password" autocomplete="new-password">
       <label class="f" for="rPw2">Type it again</label><input class="t" id="rPw2" type="password" autocomplete="new-password">
-      <p class="muted small" style="margin-top:6px">At least 10 characters, with letters and a number. Don't reuse your school email password.</p>
+      <p class="muted small" style="margin-top:6px">At least 8 characters, with letters, a capital letter, a number and a symbol. Don't reuse your school email password. You'll choose a new one every 60 days.</p>
       <div id="rMsg"></div>
       <button class="btn" id="rGo" style="margin-top:14px;width:100%;justify-content:center">Send request</button>
     </div>
@@ -351,20 +364,10 @@ async function publishCourseState(next){
 
 /* ---- teacher keys: each teacher has a key pair; the private half is locked with their own password.
         The super admin locks the sheet links for each teacher with that teacher's public key. ---- */
-async function pwKey(pw, salt, iter){ const base = await crypto.subtle.importKey("raw", TE.encode(pw), "PBKDF2", false, ["deriveKey", "deriveBits"]);
-  return crypto.subtle.deriveKey({ name:"PBKDF2", salt, iterations:iter, hash:"SHA-256" }, base, { name:"AES-GCM", length:256 }, false, ["encrypt", "decrypt"]); }
-async function pwHash(pw, saltB64){   // same as the Design course, so one password works in both
-  const salt = saltB64 ? unb64(saltB64) : crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", TE.encode(pw), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name:"PBKDF2", salt, iterations:100000, hash:"SHA-256" }, key, 256);
-  return { salt: b64(salt), hash: b64(new Uint8Array(bits)) };
-}
 async function newTeacherKeys(pw){
   const kp = await crypto.subtle.generateKey({ name:"ECDH", namedCurve:"P-256" }, true, ["deriveKey"]);
   const pub = await crypto.subtle.exportKey("jwk", kp.publicKey), priv = await crypto.subtle.exportKey("jwk", kp.privateKey);
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, await pwKey(pw, salt, 200000), TE.encode(JSON.stringify(priv))));
-  return { pub: { kty:pub.kty, crv:pub.crv, x:pub.x, y:pub.y }, wpriv: { s:b64(salt), iv:b64(iv), ct:b64(ct) } };
+  return { pub: { kty:pub.kty, crv:pub.crv, x:pub.x, y:pub.y }, wpriv: await StaffPW.lock(pw, priv) };
 }
 async function lockFor(pubJwk, obj){
   const eph = await crypto.subtle.generateKey({ name:"ECDH", namedCurve:"P-256" }, true, ["deriveKey"]);
@@ -374,7 +377,7 @@ async function lockFor(pubJwk, obj){
   return { epk: { kty:e.kty, crv:e.crv, x:e.x, y:e.y }, iv: b64(iv), ct: b64(new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, key, TE.encode(JSON.stringify(obj))))) };
 }
 async function openFor(t, pw){
-  const w = t.wpriv, priv = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name:"AES-GCM", iv:unb64(w.iv) }, await pwKey(pw, unb64(w.s), 200000), unb64(w.ct))));
+  const priv = await StaffPW.unlock(pw, t.wpriv);
   const pk = await crypto.subtle.importKey("jwk", priv, { name:"ECDH", namedCurve:"P-256" }, false, ["deriveKey"]);
   const epk = await crypto.subtle.importKey("jwk", Object.assign({ ext:true }, t.cfg.epk), { name:"ECDH", namedCurve:"P-256" }, false, []);
   const key = await crypto.subtle.deriveKey({ name:"ECDH", public:epk }, pk, { name:"AES-GCM", length:256 }, false, ["decrypt"]);
@@ -491,6 +494,34 @@ try { if (SDC.adminPending && SDC.adminPending()){
 } } catch(e){}
 
 const SCHOOL = /^[^\s@]+@sisd\.ae$/i;
+let MYPW = null;   // memory only: the signed-in teacher's record, for "Change password"
+function lockOut(){ ROLE = null; ME = null; CFG = { py:"", ds:"" }; RKEY = null; TKEY = null; TCERT = null; $("tPw").value = ""; }
+/* the "choose a new password" card. Resolves the teacher's updated record, or null if they cancel */
+function askNewPw(t, oldPw, why){
+  const wasIn = !$("app").classList.contains("hidden");
+  return new Promise(resolve => {
+    $("npA").value = $("npB").value = ""; $("npShow").checked = false; $("npA").type = $("npB").type = "password"; $("npMsg").innerHTML = ""; $("npWhy").textContent = why;
+    $("lgTabs").classList.add("hidden"); $("l-teacher").classList.add("hidden"); $("l-newpw").classList.remove("hidden");
+    if (wasIn){ $("app").classList.add("hidden"); $("locked").classList.remove("hidden"); }
+    const close = v => { $("npA").value = $("npB").value = ""; $("l-newpw").classList.add("hidden"); $("l-teacher").classList.remove("hidden"); $("lgTabs").classList.remove("hidden");
+      if (wasIn){ $("locked").classList.add("hidden"); $("app").classList.remove("hidden"); } resolve(v); };
+    const draw = () => { const a = $("npA").value, L = StaffPW.checks(a, t.email).concat([[!!a && a === $("npB").value, "Both boxes match"]]);
+      $("npRules").innerHTML = L.map(c => `<li style="margin:3px 0">${c[0] ? "✅" : "⬜"} ${esc(c[1])}</li>`).join(""); return L.every(c => c[0]); };
+    $("npA").oninput = $("npB").oninput = draw; draw(); setTimeout(() => $("npA").focus(), 50);
+    $("npShow").onchange = () => { $("npA").type = $("npB").type = $("npShow").checked ? "text" : "password"; };
+    $("npB").onkeydown = e => { if (e.key === "Enter") $("npGo").click(); };
+    $("npX").onclick = () => close(null);
+    $("npGo").onclick = async () => {
+      if (!draw()) return note("npMsg", "bad", "Your password doesn't meet every point in the list yet.");
+      const a = $("npA").value; $("npGo").disabled = $("npX").disabled = true; note("npMsg", "ok", "Saving… this can take up to 20 seconds.");
+      try { const r = await StaffPW.change(t, oldPw, a, TKEY, TCERT); r.rec.__pw = a;
+        SDC.log("staffpwchange", { name:t.name, email:t.email, course:"" }, { seen:r.seen });
+        toast(r.seen ? "New password saved. It lasts 60 days." : "New password saved on this computer. Keep this page open for a minute so it reaches your other computers."); close(r.rec); }
+      catch(e){ note("npMsg", "bad", esc(e.message || "That didn't save. Try again.")); }
+      finally { $("npGo").disabled = $("npX").disabled = false; }
+    };
+  });
+}
 $("tGo").onclick = async () => {
   const email = $("tEmail").value.trim().toLowerCase(), pw = $("tPw").value;
   if (!SCHOOL.test(email)) return note("tMsg", "bad", "Use your full SISD email address.");
@@ -498,9 +529,10 @@ $("tGo").onclick = async () => {
   $("tGo").disabled = true; note("tMsg", "ok", "Checking…");
   try {
     await loadCourseState();
-    const t = STATE.teachers.find(x => x.email === email);
+    let t = STATE.teachers.find(x => x.email === email);
     if (!t){ return note("tMsg", REQS.some(r => r.email === email) ? "warn" : "bad", REQS.some(r => r.email === email) ? "Your request is waiting for the super admin to approve it." : (STATE.declined.includes(email) ? "Your access was not approved. Speak to the super admin." : "No approved teacher account for that email. Use <b>Request teacher access</b> first.")); }
-    if ((await pwHash(pw, t.salt)).hash !== t.hash){ failNote(email, f); SDC.log("adminfail", { name:t.name, email, course:"" }, { teacher:true, tries:f.n }); return note("tMsg", "bad", "That password is not right."); }
+    t = await StaffPW.current(t);   // their newest password (teachers change it themselves every 60 days)
+    if (!(await StaffPW.matches(pw, t))){ failNote(email, f); SDC.log("adminfail", { name:t.name, email, course:"" }, { teacher:true, tries:f.n }); return note("tMsg", "bad", "That password is not right. Use your newest one. If you've forgotten it, ask the super admin for a temporary password."); }
     store("sdc_admin_fail_" + email, { n:0, until:0 });
     const vm = await SDC.verifyGate(email, "staff", !!t.req && Date.parse(t.req) >= SDC.sinceMs());
     if (vm){ SDC.log("unverified", { name:t.name, email, course:"" }, { teacher:true }); return note("tMsg", "warn", vm); }
@@ -509,13 +541,23 @@ $("tGo").onclick = async () => {
     else {
       CFG = { py:"", ds:"" };
       if (!t.pub && !REQS.some(r => r.email === email && r.pub)){   // approved in the Design course before this dashboard existed: ask for data access once
-        const k = await newTeacherKeys(pw); await postRequest({ email, name:t.name, as:t.name, salt:t.salt, hash:t.hash, t:new Date().toISOString(), pub:k.pub, wpriv:k.wpriv, access:true });
+        const k = await newTeacherKeys(pw); await postRequest({ email, name:t.name, as:t.name, salt:t.salt, hash:t.hash, it:t.it, t:new Date().toISOString(), pub:k.pub, wpriv:k.wpriv, access:true });
       }
     }
     if (CFG.ak){ try { await openAnswers(CFG.ak); } catch(e){} }
     RKEY = CFG.rk || null;
     TKEY = null; TCERT = null;
     if (CFG.sk && CFG.cert){ try { TKEY = await crypto.subtle.importKey("jwk", CFG.sk, { name:"ECDSA", namedCurve:"P-256" }, false, ["sign"]); TCERT = CFG.cert; } catch(e){ TKEY = null; } }
+    /* a new password every 60 days, and straight away if this one is temporary or breaks the rules */
+    const left = StaffPW.daysLeft(t), weak = StaffPW.problem(pw, email);
+    if (left <= 0 || weak){
+      if (TKEY && TCERT && t.wpriv){
+        const done = await askNewPw(t, pw, t.pwTemp ? "You signed in with a temporary password." : weak ? "Staff passwords have new rules, so your current one needs replacing." : "It's been 60 days since your last change, or this is your first sign-in since the new rules.");
+        if (!done){ lockOut(); return note("tMsg", "warn", "You need a new password before you can open the dashboard. Sign in again when you're ready."); }
+        t = done;
+      } else setTimeout(() => toast("Your password needs replacing: ask the super admin to press Reset password for you."), 1500);
+    } else if (left <= StaffPW.WARN) setTimeout(() => toast("Your password runs out in " + left + " day" + (left === 1 ? "" : "s") + ". Press 🔑 Change password at the top."), 1500);
+    MYPW = { t, pw: t.__pw || pw }; delete t.__pw;
     $("tPw").value = ""; SDC.log("staffsignin", { name:t.name, email, course:"" }, { role:"teacher" }); enter();
   } catch(e){ note("tMsg", "bad", "Couldn't check your account: " + esc(e.message || "no connection") + "."); }
   finally { $("tGo").disabled = false; }
@@ -534,12 +576,12 @@ $("rGo").onclick = async () => {
   // otherwise their own name until the super admin sets it when approving. This stops one teacher appearing twice.
   const known = [...new Set(Object.values(TEACHERS).flat())], as = known.find(k => SDC.sameTeacher(k, name)) || name;
   if (!SCHOOL.test(email)) return note("rMsg", "bad", "Use your full SISD email address.");
-  if (pw.length < 10 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return note("rMsg", "bad", "Use at least 10 characters with letters and a number.");
+  { const bad = StaffPW.problem(pw, email); if (bad) return note("rMsg", "bad", esc(bad)); }
   if (pw !== $("rPw2").value) return note("rMsg", "bad", "The two passwords don't match.");
   $("rGo").disabled = true; note("rMsg", "ok", "Sending…");
   try {
-    const h = await pwHash(pw), k = await newTeacherKeys(pw);
-    await postRequest({ email, name: as, full: name, as, salt:h.salt, hash:h.hash, t:new Date().toISOString(), pub:k.pub, wpriv:k.wpriv });
+    const h = await StaffPW.hash(pw), k = await newTeacherKeys(pw);
+    await postRequest({ email, name: as, full: name, as, salt:h.salt, hash:h.hash, it:h.it, t:new Date().toISOString(), pub:k.pub, wpriv:k.wpriv });
     SDC.log("staffrequest", { name, email, course:"" }, { as });
     SDC.notifyRequest({ email, name, as, where:"Staff dashboard" });   // emails the super admin straight away
     ["rName","rEmail","rPw","rPw2"].forEach(id => $(id).value = "");
@@ -607,11 +649,13 @@ function enter(){
   try { localStorage.setItem("sdc_staff_until", String(Date.now() + 12 * 3600e3)); if (isSuper()) localStorage.setItem("sdc_staff_super", "1"); else localStorage.removeItem("sdc_staff_super"); } catch(e){}   // staff-only pages (Voice Studio, Esports) (Voice Studio) open for 12 hours after a staff sign-in
   $("locked").classList.add("hidden"); $("app").classList.remove("hidden"); $("outBtn").classList.remove("hidden");
   document.querySelectorAll("[data-super]").forEach(e => e.classList.toggle("hidden", !isSuper()));
+  $("cpBtn").classList.toggle("hidden", isSuper() || !MYPW || !TKEY || !MYPW.t.wpriv);
   $("whoTitle").textContent = isSuper() ? "Super admin" : "Teacher dashboard";
   $("whoSub").textContent = isSuper() ? "All students, all courses" : "Signed in as " + ME.name + " · you see students who chose " + ME.names.join(" / ");
   $("stTitle").textContent = isSuper() ? "Students" : "My students";
   start();
 }
+$("cpBtn").onclick = async () => { if (!MYPW || !TKEY) return; const t = await askNewPw(MYPW.t, MYPW.pw, "Your new password lasts 60 days. It works here and in the Design teacher tools."); if (t){ MYPW = { t, pw: t.__pw }; delete t.__pw; } };
 $("outBtn").onclick = () => { try { localStorage.removeItem("sdc_staff_until"); localStorage.removeItem("sdc_staff_super"); } catch(e){} location.reload(); };
 
 /* ---------------- tabs ---------------- */
@@ -2082,9 +2126,12 @@ async function renderTeachers(){
       <td><input class="t" data-as="${i}" value="${esc([...new Set(Object.values(TEACHERS).flat())].find(k => SDC.sameTeacher(k, r.full || r.name)) || r.as || r.name)}" list="knownTeachers" style="min-width:150px"><div class="em">Separate several names with commas</div></td><td class="small">${esc(r.t ? fmtDT(Date.parse(r.t)) : "")}</td>
       <td style="white-space:nowrap"><button class="btn sm" data-ok="${i}" ${SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access ? 'title="Waiting for the teacher to verify their SISD email"' : ""}>Approve</button> <button class="btn ghost sm" data-no="${i}">Decline</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">No requests.</td></tr>`);
   $("taCount").textContent = STATE.teachers.length;
-  $("taTbl").innerHTML = `<tr><th>Teacher</th><th>Email</th><th>Sees students who chose</th><th>Dashboard</th><th></th></tr>` + (STATE.teachers.length ? STATE.teachers.map((t, i) => `<tr><td><b>${esc(t.full || t.name)}</b>${vcell(t.email)}</td><td>${esc(t.email)}</td>
-      <td><input class="t" data-nm="${i}" value="${esc((t.names && t.names.length ? t.names : [t.name]).join(", "))}" style="min-width:150px"></td><td>${t.cfg ? "<span class='pill ok'>connected</span>" : t.pub ? "<span class='pill warn'>press Save setup</span>" : "<span class='pill warn'>waiting for their first sign-in here</span>"}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-sv="${i}">Save</button> <button class="btn ghost sm" data-rm="${i}">Remove access</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">No teacher admins yet.</td></tr>`);
+  $("taTbl").innerHTML = `<tr><th>Teacher</th><th>Email</th><th>Sees students who chose</th><th>Dashboard</th><th>Password</th><th></th></tr>` + (STATE.teachers.length ? STATE.teachers.map((t, i) => `<tr><td><b>${esc(t.full || t.name)}</b>${vcell(t.email)}</td><td>${esc(t.email)}</td>
+      <td><input class="t" data-nm="${i}" value="${esc((t.names && t.names.length ? t.names : [t.name]).join(", "))}" style="min-width:150px"></td><td>${t.cfg ? "<span class='pill ok'>connected</span>" : t.pub ? "<span class='pill warn'>press Save setup</span>" : "<span class='pill warn'>waiting for their first sign-in here</span>"}</td><td data-pwst="${i}" class="small muted">Checking…</td>
+      <td style="white-space:nowrap"><button class="btn sm" data-sv="${i}">Save</button> <button class="btn ghost sm" data-rp="${i}">Reset password</button> <button class="btn ghost sm" data-rm="${i}">Remove access</button></td></tr>`).join("") : `<tr><td colspan="6" class="muted">No teacher admins yet.</td></tr>`);
+  (async () => { const L = STATE.teachers.slice();   // one at a time: each look-up reads every sync sheet
+    for (let i = 0; i < L.length; i++){ let h = "Couldn't check"; try { const c = await StaffPW.current(L[i]), d = StaffPW.daysLeft(c); h = c.pwTemp ? "<span class='pill warn'>temporary</span>" : d ? `<span class="pill ok">${d} day${d === 1 ? "" : "s"} left</span>` : "<span class='pill warn'>new one needed at next sign-in</span>"; } catch(e){}
+      const td = $("taTbl").querySelector(`[data-pwst="${i}"]`); if (!td || STATE.teachers[i] == null || STATE.teachers[i].email !== L[i].email) return; td.innerHTML = h; } })();
   const done = (ok, what) => { $("taMsg").innerHTML = `<div class="notice ${ok ? "ok" : "bad"}">${ok ? esc(what) + " Teachers' computers update within about 5 minutes." : "Google Forms couldn't be reached. Try again."}</div>`; renderTeachers(); };
   document.querySelectorAll("#t-teachers [data-vs]").forEach(b => b.onclick = async () => { b.disabled = true; const r = await SDC.startVerify(b.dataset.vs, "staff");
     toast(r && r.ok ? (r.already ? "Already verified." : "Verification email sent.") : r && r.reason === "wait" ? "An email was sent in the last hour. Ask them to check Junk." : "Couldn't send it just now."); });
@@ -2093,7 +2140,9 @@ async function renderTeachers(){
     b.disabled = true; const old = STATE.teachers.find(t => t.email === r.email) || {};
     if (SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access){ b.disabled = false; return toast("Wait until " + (r.full || r.name) + " has verified their SISD email."); }
     const entry = { email:r.email, name:nm[0], names:nm, full:String(r.full || old.full || r.name || "").slice(0, 80), salt: old.salt || r.salt, hash: old.hash || r.hash, req: old.req || r.t || "" };
-    if (r.access && old.hash && r.hash !== old.hash){ entry.salt = old.salt; entry.hash = old.hash; }
+    entry.it = old.hash ? old.it : r.it; entry.pwAt = old.hash ? (+old.pwAt || 0) : (r.it ? Date.parse(r.t) || 0 : 0);   // requests made before the new rules choose a new password at the first sign-in
+    if (old.pwTemp) entry.pwTemp = true;
+    ["it","pwAt"].forEach(x => { if (!entry[x]) delete entry[x]; });
     if (r.pub){ entry.pub = r.pub; entry.wpriv = r.wpriv; entry.cfg = await lockFor(r.pub, await teacherCfg(entry)); }
     const teachers = STATE.teachers.filter(t => t.email !== r.email).concat([entry]);
     done(await publishCourseState(Object.assign({}, STATE, { teachers, declined: STATE.declined.filter(e => e !== r.email) })), "Approved " + entry.name + ".");
@@ -2104,6 +2153,14 @@ async function renderTeachers(){
     b.disabled = true;
     const teachers = STATE.teachers.map((t, k) => { if (k !== i) return t; const x = Object.assign({}, t, { name:nm[0], names:nm }); delete x.pick; return x; });
     done(await publishCourseState(Object.assign({}, STATE, { teachers })), "Saved."); });
+  /* forgotten password: a temporary one, with fresh keys, that must be replaced at the next sign-in */
+  $("taTbl").querySelectorAll("[data-rp]").forEach(b => b.onclick = async () => { const t = STATE.teachers[+b.dataset.rp]; if (!confirmBox("Reset " + t.name + "'s password? Their current one stops working and you'll get a temporary one to give them.")) return;
+    b.disabled = true; let ok = false; const pw = StaffPW.temp();
+    try { const h = await StaffPW.hash(pw), k = await newTeacherKeys(pw), cur = await StaffPW.current(t).catch(() => t);
+      const x = Object.assign({}, t, { salt:h.salt, hash:h.hash, it:h.it, pub:k.pub, wpriv:k.wpriv, pwAt: Math.max(Date.now(), (+cur.pwAt || 0) + 1), pwTemp:true }); x.cfg = await lockFor(k.pub, await teacherCfg(x));
+      ok = await publishCourseState(Object.assign({}, STATE, { teachers: STATE.teachers.map(y => y.email === t.email ? x : y) })); } catch(e){ ok = false; }
+    done(ok, "Reset."); if (!ok) return; SDC.log("staffpwreset", { name:t.name, email:t.email, course:"" }, {});
+    $("taMsg").innerHTML = `<div class="notice ok">Temporary password for <b>${esc(t.name)}</b>: <b class="notranslate" translate="no" style="font-family:monospace;font-size:1.15em;user-select:all">${esc(pw)}</b><br>Give it to them privately. It's shown only once, works within about a minute (up to 5), and they must choose their own when they sign in.</div>`; });
   $("taTbl").querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => { const t = STATE.teachers[+b.dataset.rm]; if (!confirmBox("Remove " + t.name + "'s access? They can no longer sign in to the dashboard or Design teacher tools.")) return;
     b.disabled = true; done(await publishCourseState(Object.assign({}, STATE, { teachers: STATE.teachers.filter(x => x.email !== t.email), declined: [...new Set(STATE.declined.concat([t.email]))] })), "Removed."); });
 }

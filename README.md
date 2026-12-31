@@ -79,3 +79,9 @@ One sign-in page for SISD's Computer Science (Python Pathways), Design and IT co
 - Calendar tab: dates from the UAE MOE 2027–28 calendar (SISD's own 2027–28 calendar not yet published; Eid/Ramadan are expected dates).
 - Elective, not graded: the Interest & Progress tracker saves on the teacher's computer as they type, with Download backup / Restore.
 - Super admin → 🔀 Switches → **Esports electives**: `unlocks.esp6/esp7/esp8 = { on, u1, u2, u3 }`. All off by default; closed units show only their title (the super admin can preview).
+
+## Staff passwords (31 Dec 2026)
+- Teachers need at least 8 characters with letters, a capital, a number and a symbol, and choose a new one every 60 days (reminder in the last 7 days). The super admin is exempt and keeps the separate 14-character rule and email approval.
+- Code: `staff-pw.js`, used by `admin.html` and the Design course's teacher sign-in. A change is signed with the teacher's own key and saved as a `TP` row in the sync sheet; only a slow one-way check of the password is stored.
+- Forgotten password: Super admin → Teachers → **Reset password** gives a temporary one that must be replaced at the next sign-in.
+- Teachers stay signed in to the Design teacher tools for 12 hours at most.
