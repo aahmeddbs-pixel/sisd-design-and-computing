@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Platform Admin · SISD Design and Computing</title>
+<title>Platform Admin · Design and Computing</title>
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script src="/python-pathways/pp-sync.js?v=20261222sync"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261231b"></script>
+<script src="sdc.js?v=20261231n"></script>
 <script src="staff-pw.js?v=20261231a"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261207sa"></script>
 <style>
@@ -27,7 +27,7 @@ button{cursor:pointer}
 .hidden{display:none!important}
 .top{background:var(--navy);color:#fff;border-bottom:4px solid var(--red)}
 .top .in{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.06em;font-size:.9rem}
+.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.01em;white-space:nowrap;font-size:.9rem}
 .brand{font-weight:900;font-size:1.1rem}
 .top .sdcLang{padding:3px 10px!important}
 .top a,.top button{color:#fff;font-weight:700;font-size:.85rem;background:none;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px;text-decoration:none}
@@ -90,7 +90,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
 </style>
 </head>
 <body>
-<header class="top"><div class="in"><span class="logo">SISD</span><span class="brand">Design and Computing · Admin</span>
+<header class="top"><div class="in"><span class="logo">Design and Computing</span><span class="brand">Admin</span>
   <span class="sp" id="langSlot"></span><a href="./">Student sign-in page</a><a href="/python-pathways/admin.html">CS admin</a><button id="cpBtn" class="hidden">🔑 Change password</button><button id="outBtn" class="hidden">Lock</button></div></header>
 <main>
   <!-- LOCKED -->
@@ -99,7 +99,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
     <div class="tabs" role="tablist" id="lgTabs" style="margin-top:12px"><button data-l="teacher" aria-selected="true">Teacher</button><button data-l="request" aria-selected="false">Request teacher access</button><button data-l="super" aria-selected="false">Super admin</button></div>
     <div id="l-teacher">
       <p class="muted small">See your own classes: progress, House Points, sign-ins, and send feedback to your students.</p>
-      <label class="f" for="tEmail">School email</label><input class="t" id="tEmail" type="email" autocomplete="username" placeholder="firstname.lastname@sisd.ae">
+      <label class="f" for="tEmail">School email</label><input class="t" id="tEmail" type="email" autocomplete="username" placeholder="Your school email">
       <label class="f" for="tPw">Password</label><input class="t" id="tPw" type="password" autocomplete="current-password">
       <div id="tMsg"></div>
       <p class="muted small" style="margin-top:8px">Forgotten it? Ask the super admin for a temporary password.</p>
@@ -120,7 +120,7 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
       <p class="muted small">Teachers ask once. The super admin approves you and chooses which classes you see. The same email and password also work in the Design teacher tools.</p>
       <label class="f" for="rName">Your full name</label><input class="t" id="rName" autocomplete="name" placeholder="First and last name">
       <datalist id="knownTeachers"></datalist>
-      <label class="f" for="rEmail">School email</label><input class="t" id="rEmail" type="email" autocomplete="username" placeholder="firstname.lastname@sisd.ae">
+      <label class="f" for="rEmail">School email</label><input class="t" id="rEmail" type="email" autocomplete="username" placeholder="Your school email">
       <label class="f" for="rPw">Choose a password</label><input class="t" id="rPw" type="password" autocomplete="new-password">
       <label class="f" for="rPw2">Type it again</label><input class="t" id="rPw2" type="password" autocomplete="new-password">
       <p class="muted small" style="margin-top:6px">At least 8 characters, with letters, a capital letter, a number and a symbol. Don't reuse your school email password. You'll choose a new one every 60 days.</p>
@@ -274,15 +274,15 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
       </div>
       <div class="card">
         <h2>4 · Email verification <span class="n" id="vState"></span></h2>
-        <p class="muted small" style="margin-top:4px">New students and teachers must press a link sent to their <b>@sisd.ae</b> email before they can get in. Personal emails can't be used. Accounts that already existed keep working. The emails are sent from your Gmail by a small script you set up once:</p>
+        <p class="muted small" style="margin-top:4px">New students and teachers must press a link sent to their <b>school email</b> before they can get in. Personal emails can't be used. Accounts that already existed keep working. The emails are sent from your Gmail by a small script you set up once:</p>
         <ol class="small" style="margin:8px 0 0 20px;line-height:1.7">
           <li>Go to <b>sheets.new</b> to create a Google Sheet, and name it <b>SDC Verification</b>.</li>
           <li>Click <b>Extensions → Apps Script</b>. Delete what's there and paste the script below (use <b>Copy script</b>), then click 💾 <b>Save</b>.</li>
           <li>Click <b>Deploy → New deployment</b> → the ⚙️ next to "Select type" → <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.</li>
           <li>Click <b>Authorize access</b>, choose your Gmail, then <b>Advanced → Go to … (unsafe) → Allow</b> (it's your own script).</li>
           <li>Copy the <b>Web app URL</b> and send it to Claude to switch verification on.</li>
-          <li>Test first: sign up with your own @sisd.ae email and check the email arrives (look in Junk too).</li></ol>
-        <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="vCopy">Copy script</button><button class="btn ghost sm" id="vTest" data-on>Send a test email to…</button><input class="t" id="vTo" type="email" placeholder="you@sisd.ae" style="max-width:240px" data-on></div>
+          <li>Test first: sign up with your own school email and check the email arrives (look in Junk too).</li></ol>
+        <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="vCopy">Copy script</button><button class="btn ghost sm" id="vTest" data-on>Send a test email to…</button><input class="t" id="vTo" type="email" placeholder="School email" style="max-width:240px" data-on></div>
         <div id="vMsg"></div>
       </div>
       <div class="row"><button class="btn" id="saveSet">Save setup</button><button class="btn ghost" id="testMail">Send a test email</button></div>
@@ -524,7 +524,7 @@ function askNewPw(t, oldPw, why){
 }
 $("tGo").onclick = async () => {
   const email = $("tEmail").value.trim().toLowerCase(), pw = $("tPw").value;
-  if (!SCHOOL.test(email)) return note("tMsg", "bad", "Use your full SISD email address.");
+  if (!SCHOOL.test(email)) return note("tMsg", "bad", "Use your full school email address.");
   const f = fails(email); if (f.until > Date.now()) return note("tMsg", "bad", `Too many wrong tries. Wait ${Math.ceil((f.until - Date.now()) / 60000)} minute(s).`);
   $("tGo").disabled = true; note("tMsg", "ok", "Checking…");
   try {
@@ -575,7 +575,7 @@ $("rGo").onclick = async () => {
   // the name students see is not typed by the teacher: it is the school's existing name for them (matched on surname),
   // otherwise their own name until the super admin sets it when approving. This stops one teacher appearing twice.
   const known = [...new Set(Object.values(TEACHERS).flat())], as = known.find(k => SDC.sameTeacher(k, name)) || name;
-  if (!SCHOOL.test(email)) return note("rMsg", "bad", "Use your full SISD email address.");
+  if (!SCHOOL.test(email)) return note("rMsg", "bad", "Use your full school email address.");
   { const bad = StaffPW.problem(pw, email); if (bad) return note("rMsg", "bad", esc(bad)); }
   if (pw !== $("rPw2").value) return note("rMsg", "bad", "The two passwords don't match.");
   $("rGo").disabled = true; note("rMsg", "ok", "Sending…");
@@ -747,7 +747,7 @@ function renderGameDev(){
 $("gdQ").oninput = renderGameDev; $("gdT").onchange = renderGameDev;
 function gdDoc(list, title){
   return `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#16223A;margin:22px}h1{font-size:19px;margin:0}h2{font-size:16px;margin:16px 0 4px;background:#1B2D4E;color:#fff;padding:5px 9px;border-radius:6px}.stu{page-break-after:always}.stu:last-child{page-break-after:auto}a{color:#1B2D4E}</style></head><body>
-    ${list.map(p => `<div class="stu"><div style="border-bottom:4px solid #DC2B3E;padding-bottom:6px;margin-bottom:8px"><b style="background:#DC2B3E;color:#fff;padding:2px 7px;border-radius:5px">SISD</b> Grade 7 Computer Science · Game Development (Scratch / MakeCode Arcade)</div>
+    ${list.map(p => `<div class="stu"><div style="border-bottom:4px solid #DC2B3E;padding-bottom:6px;margin-bottom:8px"><b style="background:#DC2B3E;color:#fff;padding:2px 7px;border-radius:5px">Design and Computing</b> Grade 7 Computer Science · Game Development (Scratch / MakeCode Arcade)</div>
       <h1>${esc(p.acct.name)} · ${esc(gdTitle(p) || "Untitled game")}</h1><p>${esc(p.acct.teacher || "")}${gdLink(p) ? ` · Game: <a href="${esc(gdLink(p))}">${esc(gdLink(p))}</a>` : ""}</p>
       ${GD7.STAGES.map(s => { const st = p.st[s.key]; return st ? `<h2>Stage ${s.n}: ${esc(s.name)} · Criterion ${esc(s.crit)} · submitted ${esc(fmtDT(st.when))}</h2>${GD7.render(s.key, gdAll(p, s.key))}` : `<h2 style="background:#9aa7c2">Stage ${s.n}: ${esc(s.name)} · not submitted</h2>`; }).join("")}</div>`).join("")}</body></html>`;
 }
@@ -836,12 +836,12 @@ function paintVerify(){
 }
 $("vCopy").onclick = async () => { try { const t = await (await fetch("verify-script.gs?v=" + Date.now(), { cache:"no-store" })).text(); await navigator.clipboard.writeText(t); toast("Script copied. Paste it into Apps Script."); }
   catch(e){ toast("Couldn't copy: open verify-script.gs in the GitHub repository and copy it from there."); } };
-$("vTest").onclick = async () => { const e = $("vTo").value.trim(); if (!/@sisd\.ae$/i.test(e)) return toast("Type an @sisd.ae address.");
+$("vTest").onclick = async () => { const e = $("vTo").value.trim(); if (!/@sisd\.ae$/i.test(e)) return toast("Type a school email address.");
   const r = await SDC.startVerify(e, "staff"); $("vMsg").innerHTML = `<div class="notice ${r && r.ok ? "ok" : "warn"}">${r && r.ok ? (r.already ? "That address is already verified." : "Sent. Check that inbox (and Junk).") : esc("Not sent: " + ((r && r.reason) || "no answer"))}</div>`; };
 $("testMail").onclick = async () => {
   if (!parseForm($("setNotify").value.trim())) return toast("Paste the alerts form link first, then Save.");
   store(NOTIFY_KEY, $("setNotify").value.trim());
-  const ok = await sendMail("Test", "SISD Design and Computing", "Admin", "This is a test from the platform admin page. If you can read this, lesson House Points emails will reach you.");
+  const ok = await sendMail("Test", "Design and Computing", "Admin", "This is a test from the platform admin page. If you can read this, lesson House Points emails will reach you.");
   toast(ok ? "Test sent. Check your Gmail in a minute." : "Could not reach Google Forms from here.");
 };
 
@@ -1847,7 +1847,7 @@ function pdfFeedbackPage(doc, s, c, fb, first, integ){
   if (!first) doc.addPage();
   const W = 210, M = 16, NAVY = [27,45,78], RED = [220,43,62]; let y = 0;
   doc.setFillColor(...NAVY); doc.rect(0, 0, W, 24, "F"); doc.setFillColor(...RED); doc.rect(0, 24, W, 1.6, "F");
-  doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("SISD Design and Computing · Feedback", M, 11);
+  doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text("Design and Computing · Feedback", M, 11);
   doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.text(`${s.name}  ·  ${C[s.course] ? C[s.course].name : s.course}${s.grade ? " · Grade " + s.grade : ""}${s.teacher ? " · " + s.teacher : ""}`, M, 18.5);
   y = 34; doc.setTextColor(20);
   const L = c ? levelFor(s, c) : null;
@@ -2125,7 +2125,7 @@ async function renderTeachers(){
   $("tqCount").textContent = P.length;
   $("tqTbl").innerHTML = `<tr><th>Teacher</th><th>Email</th><th>Students pick them as</th><th>Requested</th><th></th></tr>` + (P.length ? P.map((r, i) => `<tr><td><b>${esc(r.full || r.name)}</b>${vcell(r.email)}${r.access ? `<div class="em">already approved: asking for dashboard access</div>` : ""}${r.pub ? "" : `<div class="em">requested in the Design course: dashboard data needs a request from this page</div>`}</td><td>${esc(r.email)}</td>
       <td><input class="t" data-as="${i}" value="${esc([...new Set(Object.values(TEACHERS).flat())].find(k => SDC.sameTeacher(k, r.full || r.name)) || r.as || r.name)}" list="knownTeachers" style="min-width:150px"><div class="em">Separate several names with commas</div></td><td class="small">${esc(r.t ? fmtDT(Date.parse(r.t)) : "")}</td>
-      <td style="white-space:nowrap"><button class="btn sm" data-ok="${i}" ${SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access ? 'title="Waiting for the teacher to verify their SISD email"' : ""}>Approve</button> <button class="btn ghost sm" data-no="${i}">Decline</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">No requests.</td></tr>`);
+      <td style="white-space:nowrap"><button class="btn sm" data-ok="${i}" ${SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access ? 'title="Waiting for the teacher to verify their school email"' : ""}>Approve</button> <button class="btn ghost sm" data-no="${i}">Decline</button></td></tr>`).join("") : `<tr><td colspan="5" class="muted">No requests.</td></tr>`);
   $("taCount").textContent = STATE.teachers.length;
   $("taTbl").innerHTML = `<tr><th>Teacher</th><th>Email</th><th>Sees students who chose</th><th>Dashboard</th><th>Password</th><th></th></tr>` + (STATE.teachers.length ? STATE.teachers.map((t, i) => `<tr><td><b>${esc(t.full || t.name)}</b>${vcell(t.email)}</td><td>${esc(t.email)}</td>
       <td><input class="t" data-nm="${i}" value="${esc((t.names && t.names.length ? t.names : [t.name]).join(", "))}" style="min-width:150px"></td><td>${t.cfg ? "<span class='pill ok'>connected</span>" : t.pub ? "<span class='pill warn'>press Save setup</span>" : "<span class='pill warn'>waiting for their first sign-in here</span>"}</td><td data-pwst="${i}" class="small muted">Checking…</td>
@@ -2139,7 +2139,7 @@ async function renderTeachers(){
   const names = v => v.split(",").map(x => x.trim().replace(/\s+/g, " ")).filter(Boolean).slice(0, 4);
   $("tqTbl").querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => { const r = P[+b.dataset.ok], nm = names($("tqTbl").querySelector(`[data-as="${b.dataset.ok}"]`).value); if (!nm.length) return toast("Type the name students pick for this teacher.");
     b.disabled = true; const old = STATE.teachers.find(t => t.email === r.email) || {};
-    if (SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access){ b.disabled = false; return toast("Wait until " + (r.full || r.name) + " has verified their SISD email."); }
+    if (SDC.verifyOn() && !(SDC.VERIFY.mode === "approve") && VSTAT[r.email] !== true && !r.access){ b.disabled = false; return toast("Wait until " + (r.full || r.name) + " has verified their school email."); }
     const entry = { email:r.email, name:nm[0], names:nm, full:String(r.full || old.full || r.name || "").slice(0, 80), salt: old.salt || r.salt, hash: old.hash || r.hash, req: old.req || r.t || "" };
     entry.it = old.hash ? old.it : r.it; entry.pwAt = old.hash ? (+old.pwAt || 0) : (r.it ? Date.parse(r.t) || 0 : 0);   // requests made before the new rules choose a new password at the first sign-in
     if (old.pwTemp) entry.pwTemp = true;
@@ -2275,7 +2275,7 @@ function editStudent(s){
   const bg = document.createElement("div"); bg.className = "modal-bg";
   bg.innerHTML = `<div class="modal" role="dialog" aria-label="Change student"><h2>${s.isNew ? "Set up a student" : esc(s.name)}</h2>
     <p class="muted small" style="margin-top:4px">${s.isNew ? "Use this before a student signs up, to put them in the right course and grade. Use the exact school email they will sign up with." : esc(s.email || "Older Python account without an email: matched by name.")}</p>
-    ${s.isNew ? `<label class="f">Full name<input class="t" id="eName"></label><label class="f">School email<input class="t" id="eEmail" type="email" placeholder="name@sisd.ae"></label>` : ""}
+    ${s.isNew ? `<label class="f">Full name<input class="t" id="eName"></label><label class="f">School email<input class="t" id="eEmail" type="email" placeholder="School email"></label>` : ""}
     <div id="eNow" class="notice ok small">Checking current settings…</div>
     <div class="grid2"><label class="f">Course<select class="t" id="eC">${Object.keys(C).map(c => `<option value="${c}">${esc(C[c].name)}</option>`).join("")}<option value="both">Computer Science + Design (both)</option></select></label>
       <label class="f">Grade<select class="t" id="eG"></select></label></div>

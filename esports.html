@@ -6,10 +6,10 @@
   if (t < Date.now()){ document.documentElement.style.display = "none"; location.replace("admin.html"); } })();</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Esports Electives · SISD Design and Computing</title>
+<title>Esports Electives · Design and Computing</title>
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<script src="sdc.js?v=20261231b"></script>
+<script src="sdc.js?v=20261231n"></script>
 <script src="esports-data.js?v=20261219a"></script>
 <style>
 :root{--navy:#1B2D4E;--red:#DC2B3E;--ink:#1d2433;--muted:#5d6577;--line:#dfe3ea;--bg:#f4f6fa;--card:#fff;--neon:#19d3c5;--violet:#7b5cff}
@@ -18,7 +18,7 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background
 .top{background:linear-gradient(120deg,var(--navy) 0%,#22396a 55%,#3a2a7a 100%);color:#fff;padding:14px 18px;position:relative;overflow:hidden}
 .top:after{content:"";position:absolute;inset:auto -40px -60px auto;width:260px;height:160px;background:radial-gradient(circle,rgba(25,211,197,.35),transparent 70%)}
 .top .in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.logo{background:var(--red);color:#fff;font-weight:700;padding:4px 9px;border-radius:6px;letter-spacing:.5px}
+.logo{background:var(--red);color:#fff;font-weight:700;padding:4px 9px;border-radius:6px;letter-spacing:.01em;white-space:nowrap}
 .brand{font-size:20px;font-weight:700}.top a{color:#fff;margin-left:auto;font-size:14px}
 .wrap{max-width:1180px;margin:0 auto;padding:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
@@ -61,7 +61,7 @@ textarea{width:100%}
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><span class="logo">SISD</span><span class="brand">🎮 Esports Electives 2027–28</span><span class="small" style="opacity:.85">Grades 6–8 · 3 lessons a fortnight · 50 minutes</span><a href="admin.html">← Staff dashboard</a></div></div>
+<div class="top"><div class="in"><span class="logo">Design and Computing</span><span class="brand">🎮 Esports Electives 2027–28</span><span class="small" style="opacity:.85">Grades 6–8 · 3 lessons a fortnight · 50 minutes</span><a href="admin.html">← Staff dashboard</a></div></div>
 <div class="wrap">
   <div class="tabs" id="tabs"></div>
   <div id="view"></div>
@@ -179,7 +179,7 @@ function present(g, u, i){
 
 /* ---------- calendar ---------- */
 function calView(){
-  let h = `<div class="card"><h2>📅 Esports calendar 2027–28</h2><p class="small muted">Built on the UAE Ministry of Education unified calendar for 2027–28 (start Mon 30 Aug 2027, mid-term 11–17 Oct, winter break 13 Dec–2 Jan, spring break 27 Mar–2 Apr, last day Fri 30 Jun 2028). SISD's own 2027–28 calendar wasn't published yet when this was planned: check it when it comes out. Eid and Ramadan dates are expected dates until moon sighting.</p>
+  let h = `<div class="card"><h2>📅 Esports calendar 2027–28</h2><p class="small muted">Built on the UAE Ministry of Education unified calendar for 2027–28 (start Mon 30 Aug 2027, mid-term 11–17 Oct, winter break 13 Dec–2 Jan, spring break 27 Mar–2 Apr, last day Fri 30 Jun 2028). the school's own 2027–28 calendar wasn't published yet when this was planned: check it when it comes out. Eid and Ramadan dates are expected dates until moon sighting.</p>
     <p class="small">Every session is one week. <span class="badge lab">+ Arena Lab</span> weeks have a second lesson, so classes get 3 lessons a fortnight: 15 lessons a term, 45 a year. The same dates apply to Grades 6, 7 and 8.</p></div>`;
   [1, 2, 3].forEach(t => { const c = E.CAL[t];
     const rows = c.weeks.map((w, i) => ({ w, html:`<tr><td>${fmt(w)}</td><td><b>Session ${i + 1}</b> ${E.hasLab(i + 1) ? '<span class="badge lab">2 lessons</span>' : '<span class="badge">1 lesson</span>'}</td><td>${["6","7","8"].map(g => `G${g}: ${esc(E.COURSES[g].units[t - 1].s[i].t)}`).join("<br>")}</td></tr>` }))

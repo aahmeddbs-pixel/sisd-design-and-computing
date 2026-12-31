@@ -1,4 +1,4 @@
-/* SISD Design and Computing: automatic sync sheets ("SDC Sync N").
+/* Design and Computing: automatic sync sheets ("SDC Sync N").
    Students' work goes to a Google Form whose linked sheet the site reads back. A sheet stops taking rows once it is
    full (SDC Sync 1 on 16 Nov 2026, SDC Sync 2 on 24 Nov 2026). This script checks the current sheet every 30 minutes
    and, well before it is full, makes the next form + sheet by itself.
@@ -111,7 +111,7 @@ function rotate_(cur, why){
   writeDir_(cur.id, rows);       // and the old one points on to it
   props().setProperty("CURRENT_ID", made.id); props().setProperty("FAILS", "0");
   mail_("SDC sync: students now save to " + name, "The sheet " + cur.name + " was getting full: " + why + ".\n\n" +
-    name + " has been made, and every page of SISD Design and Computing moves to it by itself within about 30 minutes. " +
+    name + " has been made, and every page of Design and Computing moves to it by itself within about 30 minutes. " +
     "Older sheets are still read, so no saved work is lost. Nothing for you to do.\n\nForm: " + made.formUrl + "\nSheet: " + made.sheetUrl);
 }
 function makeForm_(name){
@@ -135,7 +135,7 @@ function makeForm_(name){
     return Object.assign({ ok: true, formUrl: form.getPublishedUrl(), sheetUrl: ss.getUrl() }, f);
   } catch(e){ return { ok: false, err: String(e && e.message || e) }; }
 }
-function mail_(subject, body){ try { MailApp.sendEmail(TEACHER, subject, body, { name: "SISD Design and Computing" }); } catch(e){} }
+function mail_(subject, body){ try { MailApp.sendEmail(TEACHER, subject, body, { name: "Design and Computing" }); } catch(e){} }
 
 /* ---------- for checking by hand ---------- */
 function status(){ Logger.log(props().getProperty("LAST") || "not checked yet"); const c = current_(); Logger.log(c ? c.name + " " + c.id : "no current sheet"); }

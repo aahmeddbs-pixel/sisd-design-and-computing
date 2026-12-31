@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SISD Design and Computing</title>
+<title>Design and Computing</title>
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
-<script src="sdc.js?v=20261231b"></script>
+<script src="sdc.js?v=20261231n"></script>
 <style>
 :root{
   --navy:#1B2D4E; --navy-d:#101d35; --red:#DC2B3E; --red-d:#b81f30; --bg:#F3F5F9; --card:#fff; --ink:#16223A; --muted:#5B6782; --line:#D8DEEA; --soft:#E9EDF5;
@@ -21,7 +21,8 @@ button{font:inherit;cursor:pointer;color:inherit}
 .hidden{display:none!important}
 .top{background:var(--navy);color:#fff;border-bottom:4px solid var(--red)}
 .top .in{max-width:1080px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
-.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.06em;font-size:.9rem}
+.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.01em;white-space:nowrap;font-size:.9rem}
+@media(max-width:460px){.top .in{gap:7px;padding:12px 10px}.top .logo{font-size:.8rem;padding:4px 7px}.top .staff{padding:4px 9px;font-size:.8rem}}
 .brand{font-weight:900;font-size:1.15rem}
 .top .staff{margin-left:auto;background:none;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px;color:#fff;font-weight:700;font-size:.85rem}
 main{max-width:1080px;margin:0 auto;padding:22px 16px 40px}
@@ -76,7 +77,7 @@ h2{font-size:1.35rem;font-weight:900}
 </style>
 </head>
 <body>
-<header class="top"><div class="in"><span class="logo">SISD</span><span class="brand">Design and Computing</span><span id="langSlot" style="margin-left:auto"></span><button class="staff" id="staffBtn" style="margin-left:0">Staff</button></div></header>
+<header class="top"><div class="in"><span class="logo">Design and Computing</span><span id="langSlot" style="margin-left:auto"></span><button class="staff" id="staffBtn" style="margin-left:0">Staff</button></div></header>
 <main>
   <div class="hero">
     <section class="art">
@@ -97,7 +98,7 @@ h2{font-size:1.35rem;font-weight:900}
         <h2>Welcome back</h2>
         <div class="notice" style="background:var(--soft);border-left:5px solid #1F6FEB;padding:12px 14px;border-radius:10px;margin:0 0 12px"><b>🔑 How to sign in to Design and IT</b>
           <ul style="margin:6px 0 0;padding-left:20px;line-height:1.55">
-            <li><b>Grades 6–9:</b> use your <b>school email address</b> (firstname.lastname@sisd.ae) and your password.</li>
+            <li><b>Grades 6–9:</b> use your <b>school email address</b> and your password.</li>
             <li><b>Grade 10:</b> use your <b>first and last name with no spaces</b> as your username (for example <b>SaraKhan</b>) and your password.</li>
           </ul></div>
         <div class="step">Which course are you signing into?</div>
@@ -129,7 +130,7 @@ h2{font-size:1.35rem;font-weight:900}
       </div>
     </section>
   </div>
-  <p class="foot">Swiss International Scientific School Dubai · SISD Design and Computing</p>
+  <p class="foot">Design and Computing</p>
 </main>
 
 <script>

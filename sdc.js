@@ -47,7 +47,7 @@ if (!window.gfSend) window.gfSend = (function(){
   };
 })();
 
-/* SISD Design and Computing: shared platform layer for Python Pathways (Computer Science) and
+/* Design and Computing: shared platform layer for Python Pathways (Computer Science) and
    MYP Design Curriculum Pathways (Design and IT).
    - The portal page sets a "gate" for this browser tab: which course the student chose.
      Each course page only opens for the course chosen at the portal.
@@ -712,11 +712,11 @@ function verifyMsg(email, r){
 }
 function verifyMsg0(email, r){
   const e = `<b>${esc(normEmail(email))}</b>`;
-  if (r && r.ok && r.sent) return `📧 <b>Check your SISD email.</b> We've sent a verification link to ${e}. Open it, press <b>Verify my email</b>, then come back and sign in. (Check your Junk folder if you can't see it.)`;
+  if (r && r.ok && r.sent) return `📧 <b>Check your school email.</b> We've sent a verification link to ${e}. Open it, press <b>Verify my email</b>, then come back and sign in. (Check your Junk folder if you can't see it.)`;
   if (r && r.ok && r.already) return `Your email is verified. Please sign in again.`;
   if (r && r.reason === "wait") return `📧 <b>Your email isn't verified yet.</b> A link was already sent to ${e} in the last hour. Open it and press <b>Verify my email</b>, then sign in.`;
   if (r && r.reason === "quota") return `Your email isn't verified yet, and no more verification emails can be sent today. Try again tomorrow, or ask your teacher.`;
-  if (r && r.reason === "domain") return `Only SISD email addresses (ending in @sisd.ae) can be used.`;
+  if (r && r.reason === "domain") return `Only school email addresses can be used.`;
   return `Your email isn't verified yet, and the verification email couldn't be sent just now. Check your internet connection and try again.`;
 }
 /* returns null when the person may continue, or a message explaining what to do */
@@ -726,7 +726,7 @@ async function adminVerified(email, rethrow){
     for (const r of await rows("V", id, 10)){ const o = await verify(r.text); if (o && o.k === id && o.verified){ try { localStorage.setItem(VKEY(email), "1"); } catch(e){} return true; } } } catch(e){ if (rethrow) throw e; }
   return false;
 }
-/* ---------- Grade 10 sign-up: confirm the SISD email with a 6-digit code, then forget the email ----------
+/* ---------- Grade 10 sign-up: confirm the school email with a 6-digit code, then forget the email ----------
    The address and code go in the body of a hidden POST (never in a web address); the result is read back by a random id.
    Returns { ok } or { ok:false, reason }; reason "old" = the email script hasn't been updated yet. */
 async function codePost(body){
@@ -757,7 +757,7 @@ const BASE_TEACHERS = ["Mr. Ahmed", "Ms. Abdelaziz", "Mr. French"];
 async function forgot(r){
   const email = normEmail(r.email), c = r.course === "cs" ? "cs" : r.course === "it" ? "it" : "design";
   const uname = !email.includes("@") && isUsername(email);
-  if (!/^[^\s@]+@sisd\.ae$/i.test(email) && !uname) return { ok:false, msg:"Type your full school email (ending in @sisd.ae), or your username if you have one." };
+  if (!/^[^\s@]+@sisd\.ae$/i.test(email) && !uname) return { ok:false, msg:"Type your full school email, or your username if you have one." };
   const name = String(r.name || "").trim().replace(/\s+/g, " ").slice(0, 80);
   if (name.split(" ").length < 2) return { ok:false, msg:"Type your first and last name." };
   log("resetrequest", { name, email, course:c, teacher:r.teacher || "" }, { reset:{ course:c } });
@@ -822,7 +822,7 @@ async function forgotDialog(o){
     <h2 style="margin:0 0 6px;font-size:22px">🔑 Forgot your ${what}?</h2>
     <p style="margin:0 0 14px;color:#5B6782;font-size:14px">Fill this in and press <b>Ask for a reset</b>. Your teacher resets it, and your new ${what} is emailed to your school email. Your work is kept.</p>
     <label style="display:block;font-weight:700;font-size:14px;margin-bottom:10px">Your full name<input id="fgName" autocomplete="name" style="${fs}" value="${h(o.name || "")}" placeholder="First and last name"></label>
-    <label style="display:block;font-weight:700;font-size:14px;margin-bottom:10px">${c === "cs" ? "School email" : "School email, or your username"}<input id="fgEmail" type="text" autocomplete="username" style="${fs}" value="${h(o.email || "")}" placeholder="name@sisd.ae"></label>
+    <label style="display:block;font-weight:700;font-size:14px;margin-bottom:10px">${c === "cs" ? "School email" : "School email, or your username"}<input id="fgEmail" type="text" autocomplete="username" style="${fs}" value="${h(o.email || "")}" placeholder="School email"></label>
     <label style="display:block;font-weight:700;font-size:14px;margin-bottom:12px">Your teacher<select id="fgTeacher" style="${fs}"><option value="">Not sure</option>${names.map(n => `<option${o.teacher && sameTeacher(o.teacher, n) ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>
     <div id="fgMsg" style="font-size:14px;margin-bottom:10px"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="fgGo" style="background:#DC2B3E;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">Ask for a reset</button><button type="button" id="fgX" style="background:#EEF1F7;color:#1B2D4E;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer">Close</button></div></div>`;
@@ -1553,7 +1553,7 @@ function strip(c, onSignOut, noLang, mainSel, onSignIn){
   const C = course(c); if (!C) return;
   const d = document.createElement("div"); d.id = "sdcStrip";
   d.setAttribute("style", "background:#0f1c33;color:#fff;font:600 13px/1.3 Arial,Helvetica,sans-serif;padding:6px 14px;display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;position:fixed;top:0;left:0;right:0;z-index:2147483000;box-shadow:0 1px 4px rgba(0,0,0,.25)");
-  d.innerHTML = `<style>@media(max-width:560px){#sdcStrip .sdcHide{display:none}}</style><span style="background:#DC2B3E;border-radius:5px;padding:2px 7px;font-weight:900;letter-spacing:.04em">SISD</span><span class="sdcHide">Design and Computing</span><span class="sdcHide" style="opacity:.6">·</span><span>You are in: <b>${esc(C.name)}</b></span>
+  d.innerHTML = `<style>@media(max-width:560px){#sdcStrip .sdcHide{display:none}}</style><span style="background:#DC2B3E;border-radius:5px;padding:2px 7px;font-weight:900;letter-spacing:.01em;white-space:nowrap">Design and Computing</span><span>You are in: <b>${esc(C.name)}</b></span>
     <span style="margin-left:auto;display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="sdcSave" role="status" aria-live="polite" style="display:none"></span>${noLang ? "" : langPicker(true)}</span><select id="sdcCourse" aria-label="Change course" title="Go to another of your courses" style="background:#0f1c33;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:3px 8px;font:inherit;cursor:pointer;max-width:200px"></select><button type="button" id="sdcLeave" style="background:#DC2B3E;border:1px solid #DC2B3E;color:#fff;border-radius:999px;padding:3px 12px;font:inherit;font-weight:800;cursor:pointer">Sign out</button>`;
   document.body.insertBefore(d, document.body.firstChild); bindPickers(); setTimeout(showFeedbackButton, 1500);
   const rp = document.getElementById("sdcReadPage");

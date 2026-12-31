@@ -1,4 +1,4 @@
-/* SISD Design and Computing: email verification.
+/* Design and Computing: email verification.
    Sends a "Verify my email" link to an @sisd.ae address and records when it is clicked.
    Set-up: paste this whole file into a Google Apps Script project made from a new Google Sheet
    (Extensions → Apps Script), then Deploy → New deployment → Web app → Execute as: Me,
@@ -119,7 +119,7 @@ function vchunk_(p){
   return { ok: true, next: st.next, done: !!st.done, url: st.url || "" };
 }
 
-/* ---------- Grade 10 sign-up: a 6-digit code to the student's SISD email ----------
+/* ---------- Grade 10 sign-up: a 6-digit code to the student's school email ----------
    The email address is used only to send the code and is never kept: nothing is written to a sheet, the check is held
    for 15 minutes under a scrambled key, and the sent copy is moved out of this account's Sent folder.
    The address and code travel in the body of a POST, never in a web address; the page reads the result by a random id. */
@@ -136,9 +136,9 @@ function code_(p){
   const code = String(100000 + (parseInt(Utilities.getUuid().replace(/-/g, "").slice(0, 8), 16) % 900000));
   cache.put(hk, JSON.stringify({ h: hash_("sdc-code|" + code), at: Date.now(), tries: 0 }), CODE_MIN * 60);
   cache.put("codes-count", String(n + 1), 3600);
-  const subject = "Your SISD Design and Computing sign-up code: " + code;
+  const subject = "Your Design and Computing sign-up code: " + code;
   studentMail_(email, subject, '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:520px">' +
-      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing</div>' +
+      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing</div>' +
       '<p>Hi ' + (first || "there") + ',</p><p>Type this code on the sign-up page to confirm it\'s you:</p>' +
       '<p style="font-size:30px;font-weight:bold;letter-spacing:6px;background:#EEF1F7;border-radius:8px;padding:12px 18px;display:inline-block;font-family:Consolas,monospace">' + code + '</p>' +
       '<p>The code works for ' + CODE_MIN + ' minutes. After that you sign in with your <b>username</b> and password. Your email address is not kept.</p>' +
@@ -167,10 +167,10 @@ function start_(email, kind){
   sheet_().appendRow([email, kind, hash_(token), new Date(), ""]);
   const link = ScriptApp.getService().getUrl() + "?a=verify&e=" + encodeURIComponent(email) + "&t=" + token;
   const who = kind === "staff" ? "staff dashboard" : "course";
-  studentMail_(email, "Verify your email for SISD Design and Computing",
+  studentMail_(email, "Verify your email for Design and Computing",
     '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:520px">' +
-      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing</div>' +
-      '<p>Hello,</p><p>Someone signed up for the SISD Design and Computing ' + who + ' with this email address. If it was you, press the button to verify your email:</p>' +
+      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing</div>' +
+      '<p>Hello,</p><p>Someone signed up for the Design and Computing ' + who + ' with this email address. If it was you, press the button to verify your email:</p>' +
       '<p><a href="' + link + '" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Verify my email</a></p>' +
       '<p>Then go back to the sign-in page and sign in. The link works for ' + LINK_HOURS + ' hours.</p>' +
       '<p style="color:#5B6782;font-size:13px">If you did not sign up, ignore this email: nothing will happen.</p></div>', { trash: true });
@@ -195,10 +195,10 @@ function notify_(p){
   const name = String(p.n || "").slice(0, 80), as = String(p.as || "").slice(0, 60), where = String(p.w || "").slice(0, 40);
   const admin = SITE + "admin.html";
   MailApp.sendEmail({
-    to: Session.getEffectiveUser().getEmail(), name: "SISD Design and Computing",
+    to: Session.getEffectiveUser().getEmail(), name: "Design and Computing",
     subject: (student ? "New student waiting for approval: " : "New teacher access request: ") + (name || email),
     htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:520px">' +
-      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing</div>' +
+      '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing</div>' +
       (student ? '<p>A new student has signed up and is waiting for approval:</p>' : '<p>A teacher has asked for staff access:</p>') + '<table style="font-size:15px">' +
       '<tr><td style="color:#5B6782;padding-right:12px">Name</td><td><b>' + h(name) + '</b></td></tr>' +
       '<tr><td style="color:#5B6782;padding-right:12px">Email</td><td>' + h(email) + '</td></tr>' +
@@ -235,14 +235,14 @@ function mailVia_(to, subject, html, o){
   } catch(err){ return false; }
 }
 /* RUN THIS after connecting: emails your school address through the platform's Gmail and logs whether it worked */
-function checkMailer(){ Logger.log("Platform mailer: " + (mailVia_(HP_REPLY_TO, "SISD Design and Computing: emails to colleagues are connected", '<p style="font-family:Arial">Emails to teachers and students now go out from the platform\'s own Gmail. This is a check: nothing to do.</p>', { name: "Mr. Ahmed" }) ? "WORKING (check the reply address)" : "NOT working")); }
+function checkMailer(){ Logger.log("Platform mailer: " + (mailVia_(HP_REPLY_TO, "Design and Computing: emails to colleagues are connected", '<p style="font-family:Arial">Emails to teachers and students now go out from the platform\'s own Gmail. This is a check: nothing to do.</p>', { name: "Mr. Ahmed" }) ? "WORKING (check the reply address)" : "NOT working")); }
 /* to a colleague: only ever from the platform's Gmail */
-function staffMail_(to, subject, html){ return DOMAIN.test(String(to || "")) && mailVia_(to, subject, html, { name: "SISD Design and Computing" }); }
+function staffMail_(to, subject, html){ return DOMAIN.test(String(to || "")) && mailVia_(to, subject, html, { name: "Design and Computing" }); }
 /* to a student: from the platform's Gmail; only if that can't be reached, from this account (so codes and passwords still arrive) */
 function studentMail_(to, subject, html, o){
   o = o || {};
   if (mailVia_(to, subject, html, o)) return true;
-  MailApp.sendEmail({ to: to, name: o.name || "SISD Design and Computing", subject: subject, htmlBody: html });
+  MailApp.sendEmail({ to: to, name: o.name || "Design and Computing", subject: subject, htmlBody: html });
   if (o.trash){ try { Utilities.sleep(1500); GmailApp.search('in:sent subject:"' + subject + '"', 0, 5).forEach(t => t.moveToTrash()); } catch(err){} }
   return true;
 }
@@ -274,7 +274,7 @@ function slow_(p){
   const name = String(p.n || "").slice(0, 80), where = String(p.w || "").slice(0, 160);
   const need = String(p.kt || "").slice(0, 80), msg = String(p.msg || "").slice(0, 500);
   const body = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:520px">' +
-    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #E0A100;font-weight:bold">SISD Design and Computing · Student needs help</div>' +
+    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #E0A100;font-weight:bold">Design and Computing · Student needs help</div>' +
     (asked ? '<p><b>' + h(name || email) + '</b> pressed <b>Need help</b> and is asking you for help.</p>'
            : '<p><b>' + h(name || email) + '</b> has been on the same task for a long time and has already had two reminders on screen.</p>') +
     '<p style="background:#FFF6DA;border-radius:8px;padding:10px 12px">' + h(where) + '</p>' +
@@ -282,9 +282,9 @@ function slow_(p){
     '<p>Please check in with them in class. It also shows in the staff dashboard under Students &amp; progress → "Needs help".</p>' +
     '<p><a href="' + SITE + 'admin.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open the staff dashboard</a></p></div>';
   const subject = "Student needs help: " + (name || email);
-  if (te === SLOW_TO){ MailApp.sendEmail({ to: SLOW_TO, name: "SISD Design and Computing", subject: subject, htmlBody: body }); return { ok: true, sent: true, teacher: true }; }
+  if (te === SLOW_TO){ MailApp.sendEmail({ to: SLOW_TO, name: "Design and Computing", subject: subject, htmlBody: body }); return { ok: true, sent: true, teacher: true }; }
   const sent = !!te && staffMail_(te, subject, body);                     // from the platform's Gmail, so your Gmail is never shown
-  if (!sent) MailApp.sendEmail({ to: SLOW_TO, name: "SISD Design and Computing",
+  if (!sent) MailApp.sendEmail({ to: SLOW_TO, name: "Design and Computing",
     subject: "Could not reach the teacher: " + subject,
     htmlBody: '<p style="font-family:Arial">This help request could not be emailed to the student\'s own teacher (' + h(tname || "teacher not chosen") + (te ? ", " + h(te) : ", email not known") + '). ' +
       (te ? 'The platform\'s Gmail did not send it: run checkMailer to test it.' : 'Add the teacher\'s school email in the staff dashboard → Teachers.') + ' Please pass it on.</p>' + body });
@@ -297,7 +297,7 @@ function slow_(p){
    a second email with the new PIN or password. Emails only ever go to @sisd.ae addresses, from fixed wording. */
 function mailBox_(title, bodyHtml){
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:540px">' +
-    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing · ' + title + '</div>' + bodyHtml + '</div>';
+    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing · ' + title + '</div>' + bodyHtml + '</div>';
 }
 const escH_ = s => String(s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const courseName_ = c => c === "cs" ? "Computer Science" : c === "it" ? "Information Technology" : "Design";
@@ -313,19 +313,19 @@ function resetRequest_(p){
   const name = String(p.n || "").slice(0, 80), first = name.split(" ")[0] || "there", what = cs ? "PIN" : "password";
   const tips = cs
     ? '<li>Your PIN is the 4 numbers you chose when you signed up.</li><li>Type your name exactly as you did when you signed up (first and last name).</li><li>If you signed up on another device (for example an iPad), try signing in there once: that puts your work online.</li>'
-    : '<li>Use your full school email (ending in @sisd.ae).</li><li>Passwords are case-sensitive: check Caps Lock.</li><li>If you also take Computer Science, you can sign in to Design with your school email and your Computer Science PIN.</li>';
+    : '<li>Use your full school email.</li><li>Passwords are case-sensitive: check Caps Lock.</li><li>If you also take Computer Science, you can sign in to Design with your school email and your Computer Science PIN.</li>';
   if (!isUser) try { studentMail_(email, "Your " + courseName_(c) + " " + what + " reset request",
     mailBox_("Reset request", '<p>Hi ' + escH_(first) + ',</p><p>We have received your request to reset your <b>' + courseName_(c) + ' ' + what + '</b>.</p>' +
       '<p><b>What happens next:</b> your teacher will reset it on the staff dashboard. As soon as they do, you will get another email with your new ' + what + '. Your saved work is kept.</p>' +
       '<p><b>While you wait, check these:</b></p><ul>' + tips + '</ul>' +
-      '<p><a href="' + SITE + '" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open SISD Design and Computing</a></p>' +
+      '<p><a href="' + SITE + '" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open Design and Computing</a></p>' +
       '<p style="color:#5B6782;font-size:13px">If you did not ask for this, you can ignore this email. Your ' + what + ' has not been changed.</p>')); } catch(err){}
   const staff = mailBox_("Reset request", '<p><b>' + escH_(name || email) + '</b> (' + (isUser ? "username " : "") + escH_(email) + ') has asked for a new <b>' + courseName_(c) + ' ' + what + '</b>.</p>' +
     '<p>Open the staff dashboard → Students &amp; progress. The request is in the <b>Reset requests</b> box: press <b>Reset now</b>. ' + (isUser ? "Give the student the temporary password it shows; they then create their own password." : "The new " + what + " is emailed to the student automatically.") + '</p>' +
     '<p><a href="' + SITE + 'admin.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open the staff dashboard</a></p>');
   const subject = "Reset request: " + (name || email) + " (" + courseName_(c) + ")";
   if (te && DOMAIN.test(te) && te !== SLOW_TO) staffMail_(te, subject, staff);   // from the platform's Gmail, not this one
-  MailApp.sendEmail({ to: SLOW_TO, name: "SISD Design and Computing", subject: subject, htmlBody: staff });
+  MailApp.sendEmail({ to: SLOW_TO, name: "Design and Computing", subject: subject, htmlBody: staff });
   return { ok: true, sent: true };
 }
 function resetDone_(p){
@@ -339,8 +339,8 @@ function resetDone_(p){
   cache.put("done-count", String(n + 1), 3600); cache.put(k, String(m + 1), 3600);
   const name = String(p.n || "").slice(0, 80), first = name.split(" ")[0] || "there", what = cs ? "PIN" : "password";
   const how = cs
-    ? '<ol><li>Open SISD Design and Computing and choose <b>Computer Science</b>.</li><li>Type your name: <b>' + escH_(name) + '</b></li><li>Type your new PIN.</li></ol><p>You can then change it to a PIN of your own choice.</p>'
-    : '<ol><li>Open SISD Design and Computing and choose <b>' + courseName_(c) + '</b>.</li><li>Type your school email: <b>' + escH_(email) + '</b></li><li>Type your new password exactly as shown (capital letters matter).</li>' + (temp ? '<li>Create your own new password when asked. You will use it from then on.</li>' : '') + '</ol>';
+    ? '<ol><li>Open Design and Computing and choose <b>Computer Science</b>.</li><li>Type your name: <b>' + escH_(name) + '</b></li><li>Type your new PIN.</li></ol><p>You can then change it to a PIN of your own choice.</p>'
+    : '<ol><li>Open Design and Computing and choose <b>' + courseName_(c) + '</b>.</li><li>Type your school email: <b>' + escH_(email) + '</b></li><li>Type your new password exactly as shown (capital letters matter).</li>' + (temp ? '<li>Create your own new password when asked. You will use it from then on.</li>' : '') + '</ol>';
   studentMail_(email, "Your new " + courseName_(c) + " " + what,
     mailBox_("New " + what, '<p>Hi ' + escH_(first) + ',</p><p>Your teacher has reset your <b>' + courseName_(c) + ' ' + what + '</b>. Your new ' + what + ' is:</p>' +
       '<p style="font-size:26px;font-weight:bold;letter-spacing:2px;background:#EEF1F7;border-radius:8px;padding:12px 16px;display:inline-block;font-family:Consolas,monospace">' + escH_(secret) + '</p>' +
@@ -361,12 +361,12 @@ function verify_(email, token){
   }
   if (ok) CacheService.getScriptCache().put("v:" + email, "1", 21600);
   const msg = ok ? "✅ Your email is verified." : "This link is not valid or has expired.";
-  const sub = ok ? "Go back to SISD Design and Computing and sign in." : "Go back to the sign-in page and sign in again: a new link will be sent to your SISD email.";
+  const sub = ok ? "Go back to Design and Computing and sign in." : "Go back to the sign-in page and sign in again: a new link will be sent to your school email.";
   return HtmlService.createHtmlOutput('<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:40px auto;color:#16223A">' +
-    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing</div>' +
+    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing</div>' +
     '<h2 style="margin-top:22px">' + msg + '</h2><p>' + sub + '</p>' +
     '<p><a href="' + SITE + '" target="_top" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Go to sign in</a></p></div>')
-    .setTitle("SISD Design and Computing");
+    .setTitle("Design and Computing");
 }
 
 
@@ -442,7 +442,7 @@ function study_(p){
     '<h3 style="color:#C0283A;font-size:16px;margin:16px 0 6px">What to improve</h3>' + devHtml + (imp ? (d.paper ? '<p style="margin:8px 0 4px"><b>Question by question</b></p>' : '') + '<ul style="padding-left:18px;margin:0">' + imp + '</ul>' : devHtml ? '' : '<p style="color:#5B6782">No knowledge gaps in this topic.</p>') + advHtml +
     '<p style="color:#5B6782;font-size:13px;margin-top:16px">Effort = 60% score + 20% tasks finished + 20% focus. Full history: staff dashboard → ✦ Study Plus.</p>' +
     '<p><a href="' + SITE + 'admin.html" style="display:inline-block;background:#DC2B3E;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">Open the staff dashboard</a></p>');
-  MailApp.sendEmail({ to: STUDY_TO, name: "SISD Design and Computing", subject: (uk ? "Study Plus UK · " + yr : "Study Plus: ") + name + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%" + (d.retry ? " (retry)" : ""), htmlBody: body });
+  MailApp.sendEmail({ to: STUDY_TO, name: "Design and Computing", subject: (uk ? "Study Plus UK · " + yr : "Study Plus: ") + name + " · " + String(d.subject || "") + " · " + String(d.topic || "") + " · " + score + "%" + (d.retry ? " (retry)" : ""), htmlBody: body });
   /* the student's own copy: fixed address per year group, set here and never taken from the page */
   const to = uk ? UK_STUDENT_TO[+d.year] : "";
   /* progress copy for every topic, both year groups, with the all-subject overview */
@@ -606,7 +606,7 @@ function hpEmail_(L){
   const rows = L.top.map((s, i) => '<tr><td style="padding:6px 10px;font-size:18px">' + medal[i] + '</td><td style="padding:6px 10px"><b>' + h(s.name) + '</b>' + (lv(s) ? '<br><span style="color:#5B6782;font-size:13px">' + h(lv(s)) + '</span>' : '') +
     '</td><td style="padding:6px 10px">' + s.tasks + ' task' + (s.tasks === 1 ? '' : 's') + '</td><td style="padding:6px 10px">score ' + sc(s.score) + '</td><td style="padding:6px 10px">' + s.mins + ' min</td></tr>').join("");
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:620px">' +
-    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing · House Points</div>' +
+    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing · House Points</div>' +
     '<h2 style="margin:16px 0 4px;font-size:20px">' + h(hpLabel_(L.cls)) + '</h2>' +
     '<p style="margin:0 0 12px;color:#5B6782">' + d(L.start) + ', ' + t(L.start) + '–' + t(L.end) + ' · ' + L.n + ' student' + (L.n === 1 ? '' : 's') + ' completed work</p>' +
     (L.top.length ? '<p style="margin:0 0 6px"><b>Top ' + L.top.length + ': one House Point each</b></p><table style="border-collapse:collapse;background:#F3F5F9;border-radius:10px;font-size:15px">' + rows + '</table>'
@@ -666,7 +666,7 @@ function hpTeacherEmail_(L, rows){
   const tbl = (head, body) => '<table style="border-collapse:collapse;width:100%;font-size:14px;margin:6px 0 14px"><tr>' + head.map(x => '<th style="text-align:left;padding:6px 10px;background:#EEF2F7;font-size:12.5px;color:#5B6782">' + x + '</th>').join("") + '</tr>' + body + '</table>';
   const medal = ["🥇", "🥈", "🥉", "4.", "5."];
   return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#16223A;max-width:640px">' +
-    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing · Lesson summary</div>' +
+    '<div style="background:#1B2D4E;color:#fff;padding:14px 18px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing · Lesson summary</div>' +
     '<p style="margin:14px 0 4px">Dear ' + h(L.cls.teacher || "colleague") + ',</p>' +
     '<p style="margin:0 0 10px">Here is the summary of your <b>' + h(hpLabel_(L.cls)) + '</b> lesson on ' + d(L.start) + ' (' + t(L.start) + '–' + t(L.end) + '). ' + all.length + ' student' + (all.length === 1 ? '' : 's') + ' completed work' + (Object.keys(idle).length ? ' and ' + Object.keys(idle).length + ' signed in without completing a task' : '') + '.</p>' +
     '<h3 style="margin:16px 0 2px;font-size:17px">🏠 House Points</h3>' +
@@ -732,7 +732,7 @@ function hpTick(){
     hpLessons_(rows).forEach(L => {
       if (!L.ended || L.n < HP_MIN_STUDENTS || sent[L.key] || now - L.end > HP_CATCHUP_H * 3600000) return;
       if (MailApp.getRemainingDailyQuota() < 2) return;
-      MailApp.sendEmail({ to: HP_TO, name: "SISD Design and Computing", subject: "🏠 House Points top 5: " + hpLabel_(L.cls) + " · " + Utilities.formatDate(new Date(L.start), "Asia/Dubai", "EEE d MMM HH:mm"), htmlBody: hpEmail_(L) });
+      MailApp.sendEmail({ to: HP_TO, name: "Design and Computing", subject: "🏠 House Points top 5: " + hpLabel_(L.cls) + " · " + Utilities.formatDate(new Date(L.start), "Asia/Dubai", "EEE d MMM HH:mm"), htmlBody: hpEmail_(L) });
       sent[L.key] = now;
       // the same lesson's summary for the class teacher, from Mr. Ahmed
       const te = hpTeachers_()[hpSurname_(L.cls.teacher)];
@@ -770,8 +770,8 @@ function admRate_(key, max){ const c = CacheService.getScriptCache(), n = +(c.ge
 function admStat_(){ const st = admState_(); return { on: !!st.on, pending: !!st.pend, totp: !!(st.totp && st.totp.on) }; }
 function admMail_(subject, intro, link, extra){
   const btn = link ? '<p style="margin:22px 0"><a href="' + link + '" style="background:#1B2D4E;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;display:inline-block">Open the approval page</a></p>' : "";
-  MailApp.sendEmail({ to: ADM_TO, name: "SISD Design and Computing security", subject: subject,
-    htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;color:#16223A"><div style="background:#1B2D4E;color:#fff;padding:12px 16px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing · Security</div>' +
+  MailApp.sendEmail({ to: ADM_TO, name: "Design and Computing security", subject: subject,
+    htmlBody: '<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;color:#16223A"><div style="background:#1B2D4E;color:#fff;padding:12px 16px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing · Security</div>' +
       '<p style="margin-top:18px">' + intro + '</p>' + btn + (extra || "") +
       '<p style="color:#5B6782;font-size:13px;margin-top:20px">If this wasn\'t you, don\'t approve it: nobody can get in without your approval. Then change the super admin password when you next sign in.</p></div>' });
 }
@@ -859,7 +859,7 @@ function admTotpBegin_(p){
 }
 /* 2. after Approve on the approval page: the new key is made and shown once (on that page only) */
 function admTotpKey_(st, info){ const s = totpSecret_(); st.tnew = { s: s, t: info.t, at: Date.now() }; delete st.tpend; admSave_(st);
-  return { secret: s, uri: "otpauth://totp/" + encodeURIComponent("SISD Design and Computing:super admin") + "?secret=" + s + "&issuer=" + encodeURIComponent("SISD Design and Computing") + "&algorithm=SHA1&digits=6&period=30" }; }
+  return { secret: s, uri: "otpauth://totp/" + encodeURIComponent("Design and Computing:super admin") + "?secret=" + s + "&issuer=" + encodeURIComponent("Design and Computing") + "&algorithm=SHA1&digits=6&period=30" }; }
 /* 3. the approval page sends the first code from the app: only then is it switched on */
 function admTotpConfirm_(p){
   if (!admRate_("adm-tconf", 10)) return { ok: false, reason: "wait" };
@@ -936,10 +936,10 @@ function admYes_(p){
   } finally { lock.releaseLock(); }
 }
 function admHtml_(inner){
-  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:30px auto;padding:0 16px;color:#16223A"><div style="background:#1B2D4E;color:#fff;padding:12px 16px;border-bottom:4px solid #DC2B3E;font-weight:bold">SISD Design and Computing · Security</div>' + inner + '</div>')
-    .setTitle("SISD Design and Computing security").setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
+  return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:30px auto;padding:0 16px;color:#16223A"><div style="background:#1B2D4E;color:#fff;padding:12px 16px;border-bottom:4px solid #DC2B3E;font-weight:bold">Design and Computing · Security</div>' + inner + '</div>')
+    .setTitle("Design and Computing security").setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }
 /* RUN THIS once from the editor (▶) to check the approval emails reach your Hotmail */
-function testAdminApprovalEmail(){ admMail_("Test: super admin approval emails work", "This is a test. Approval emails for the SISD Design and Computing super admin will arrive here.", ""); }
+function testAdminApprovalEmail(){ admMail_("Test: super admin approval emails work", "This is a test. Approval emails for the Design and Computing super admin will arrive here.", ""); }
 /* addresses are kept scrambled here because this file is public */
 function addr_(s){ return Utilities.newBlob(Utilities.base64Decode(s)).getDataAsString(); }

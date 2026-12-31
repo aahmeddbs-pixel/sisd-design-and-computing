@@ -7,7 +7,7 @@
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Voice Studio · SISD Design and Computing</title>
+<title>Voice Studio · Design and Computing</title>
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
@@ -21,7 +21,7 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 .hidden{display:none!important}
 .top{background:var(--navy);color:#fff;border-bottom:4px solid var(--red)}
 .top .in{max-width:1240px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.06em;font-size:.9rem}
+.logo{background:var(--red);border-radius:7px;padding:4px 9px;font-weight:900;letter-spacing:.01em;white-space:nowrap;font-size:.9rem}
 .brand{font-weight:900;font-size:1.1rem}
 .top a{color:#fff;font-weight:700;font-size:.85rem;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px;text-decoration:none;margin-left:auto}
 .wrap{max-width:1240px;margin:0 auto;padding:18px 16px 60px}
@@ -56,7 +56,7 @@ video{width:100%;border-radius:12px;background:#000;display:block}
 </style>
 </head>
 <body>
-<div class="top"><div class="in"><span class="logo">SISD</span><span class="brand">Voice Studio</span><span class="small" style="opacity:.8">Record every narration in your own voice</span><a href="admin.html">← Staff dashboard</a></div></div>
+<div class="top"><div class="in"><span class="logo">Design and Computing</span><span class="brand">Voice Studio</span><span class="small" style="opacity:.8">Record every narration in your own voice</span><a href="admin.html">← Staff dashboard</a></div></div>
 <div class="wrap">
   <div class="card">
     <div class="row" style="justify-content:space-between">
@@ -256,7 +256,7 @@ $("zipAll").onclick = async () => {
   if (!files.length) return;
   $("zipAll").disabled = true; $("zipAll").textContent = "Preparing…";
   try { const z = await makeZip(files), u = URL.createObjectURL(z), a = document.createElement("a");
-    a.href = u; a.download = "sisd-voice-recordings-" + new Date().toISOString().slice(0, 10) + ".zip"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 2000); }
+    a.href = u; a.download = "voice-recordings-" + new Date().toISOString().slice(0, 10) + ".zip"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 2000); }
   finally { $("zipAll").textContent = "⬇ Save all my recordings (one zip file)"; $("zipAll").disabled = false; }
 };
 Promise.all([fetch("voice-scripts.json?v=20261109f", { cache:"no-store" }).then(r => r.json()), dbAll().catch(() => ({}))]).then(([items, rec]) => {

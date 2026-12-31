@@ -1,11 +1,11 @@
-/* SISD Esports electives, Grades 6–8 (2027–28). Course content for esports.html.
+/* Esports electives, Grades 6–8 (2027–28). Course content for esports.html.
    Every session: one 50-minute core lesson (always) + an Arena Lab (the second lesson in two-lesson weeks).
    3 lessons a fortnight: the calendar marks which weeks have the Arena Lab.
    Elective: no grades. Students are tracked for Interest and Progress only. */
 window.ESP = (function(){
 "use strict";
 
-/* ---------- 2027–28 calendar (UAE MOE unified calendar; SISD's own 2027–28 dates not yet published) ----------
+/* ---------- 2027–28 calendar (UAE MOE unified calendar; the school's own 2027–28 dates not yet published) ----------
    Start Mon 30 Aug 2027 · mid-term 11–17 Oct · winter 13 Dec–2 Jan · spring 27 Mar–2 Apr · last day Fri 30 Jun 2028.
    Islamic holidays are expected dates until moon sighting. Each entry: Monday of the session week. lab = two-lesson week. */
 const CAL = {

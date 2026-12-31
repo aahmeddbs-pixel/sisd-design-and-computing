@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SISD Study Plus (IB)</title>
+<title>Study Plus (IB)</title>
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex,nofollow">
@@ -12,7 +12,7 @@
 <script src="/mental-maths/family-planner/islam-gate.js?v=20261230a"></script><script src="planner-session.js?v=20261231b"></script>
 <script>/* keep a planner session request (?ps=...) for this tab, so signing in first does not lose it. 31 Dec 2026: ALL of it, incl. the planner block (pi), day (pdy) and set start time (pst); without them the planner never heard about the session */try{var pq=new URLSearchParams(location.search);if(pq.get("ps")){var gk=((sessionStorage.getItem("sp_goto")||"").split("/")[0])||"";sessionStorage.setItem("psess_req",JSON.stringify({ps:+pq.get("ps"),pm:+(pq.get("pm")||0),pq:+(pq.get("pq")||0),pb:pq.get("pb")||"Study block",pd:pq.get("pd")||"",pi:pq.get("pi")||"",pdy:pq.get("pdy")||"",pk:pq.get("pk")||"",pc:pq.get("pc")||"quiz",pst:pq.get("pst")===null?-1:+pq.get("pst"),gk:gk}));}}catch(e){}</script>
 <script src="/mental-maths/family-planner/famail.js?v=4"></script>
-<script src="sdc.js?v=20261231b"></script>
+<script src="sdc.js?v=20261231n"></script>
 <script src="study/lang.js?v=20261231b"></script>
 <script src="seal-core.js?v=20261125a"></script>
 <script src="sp-boot.js?v=20261231b"></script>
@@ -35,7 +35,7 @@ button{cursor:pointer}
 /* top bar */
 .top{background:var(--navy);color:#fff;border-bottom:4px solid var(--red);position:sticky;top:0;z-index:20}
 .top .in{max-width:1080px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.logo{background:var(--red);border-radius:7px;padding:3px 9px;font-weight:900;letter-spacing:.06em;font-size:.88rem}
+.logo{background:var(--red);border-radius:7px;padding:3px 9px;font-weight:900;letter-spacing:.01em;white-space:nowrap;font-size:.88rem}
 .brand{font-weight:900;font-size:1.1rem}
 .brand small{display:block;font-weight:400;font-size:.72rem;opacity:.75;letter-spacing:.06em;text-transform:uppercase}
 .top .sp{flex:1}
@@ -172,7 +172,7 @@ select.big{border:2px solid var(--line);background:var(--card);border-radius:10p
 </head>
 <body>
 <header class="top"><div class="in">
-  <span class="logo">SISD</span><span class="brand">Study Plus (IB)<small id="whoLine"></small></span>
+  <span class="logo">Design and Computing</span><span class="brand">Study Plus (IB)<small id="whoLine"></small></span>
   <span class="sp"></span>
   <span class="clock hidden" id="sync" aria-live="polite"></span>
   <span class="clock hidden" id="clock" title="Active work time on this topic">⏱ 00:00</span>
@@ -180,7 +180,7 @@ select.big{border:2px solid var(--line);background:var(--card);border-radius:10p
   <button class="ghost" id="outBtn">Sign out</button>
 </div></header>
 <main id="app"></main>
-<p class="foot">Swiss International Scientific School Dubai · Study Plus (IB)</p>
+<p class="foot">Study Plus (IB)</p>
 <div id="modalRoot"></div>
 
 <script>

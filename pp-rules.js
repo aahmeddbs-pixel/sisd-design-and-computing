@@ -1,4 +1,4 @@
-/* SISD Design and Computing · past paper rules, shared by Study Plus (IB) and Study Plus UK. 29 Nov 2026.
+/* Design and Computing · past paper rules, shared by Study Plus (IB) and Study Plus UK. 29 Nov 2026.
    Exam conditions for every past paper:
    - each question has a time allowance (its share of the paper's time, by marks); reminders pop up when it runs out,
      and every extra minute on a question costs some of that question's marks (never more than half of them);

@@ -1,6 +1,6 @@
-# SISD Design and Computing
+# Design and Computing
 
-One sign-in page for SISD's Computer Science (Python Pathways), Design and IT courses.
+One sign-in page for the Computer Science (Python Pathways), Design and IT courses.
 
 **Student link:** https://aahmeddbs-pixel.github.io/sisd-design-and-computing/
 **Admin:** https://aahmeddbs-pixel.github.io/sisd-design-and-computing/admin.html
@@ -76,7 +76,7 @@ One sign-in page for SISD's Computer Science (Python Pathways), Design and IT co
 - Staff-only page: `esports.html` (opens for 12 hours after a staff sign-in, like Voice Studio). Content in `esports-data.js`.
 - Grade 6 Rookie Arena → Grade 7 Contender League → Grade 8 Pro League. 3 units a year (one a term), 10 sessions a unit, 50-minute lessons, 3 lessons a fortnight (sessions 1, 3, 5, 7, 9 add an Arena Lab).
 - Each session: hook, key ideas, timed lesson flow, solo quest, squad mission, Arena Lab, platforms, career spotlight, future-of-gaming link and a progress check. ▶ Present mode with timers; print/PDF per session or whole course.
-- Calendar tab: dates from the UAE MOE 2027–28 calendar (SISD's own 2027–28 calendar not yet published; Eid/Ramadan are expected dates).
+- Calendar tab: dates from the UAE MOE 2027–28 calendar (the school's own 2027–28 calendar not yet published; Eid/Ramadan are expected dates).
 - Elective, not graded: the Interest & Progress tracker saves on the teacher's computer as they type, with Download backup / Restore.
 - Super admin → 🔀 Switches → **Esports electives**: `unlocks.esp6/esp7/esp8 = { on, u1, u2, u3 }`. All off by default; closed units show only their title (the super admin can preview).
 
