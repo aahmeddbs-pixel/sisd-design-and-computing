@@ -4,7 +4,9 @@
    - Every avatar name is checked against all the others before it is given out, so no two students share one.
    - The avatar + password open the student's own work key (the same key their old sign-in opens), so nothing moves.
      The old sign-in keeps working during the trial.
-   - Who has which avatar is locked with the super admin's key (super admin page → Avatars). Teachers' keys don't open it.
+   - The full list is locked with the super admin's key (super admin page → Avatars).
+   - A second copy is locked for the staff dashboard, so a teacher can tell their own student a forgotten avatar name
+     (Students → 🦊 Avatar, or an avatar request). No email address is kept in either copy.
    - TRIAL: only the names below (one-way codes, because this file is public) are asked. "ALL" = true asks everyone.
    Needs sdc.js and python-pathways/pp-sync.js first. */
 window.Avatar = (function(){
@@ -51,12 +53,34 @@ const mac = async (dk, o) => { const k = await crypto.subtle.importKey("raw", aw
   return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, TE.encode([o.n, o.e, o.a, o.at].join("|"))))); };
 const LIST = "list", ec = { name:"ECDH", namedCurve:"P-256" };
 async function saveForAdmin(dk, p){
-  const o = { n:p.name, e:p.email || "", g:String(p.grade || ""), t:p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o);
+  const o = { n:p.name, e:"", g:String(p.grade || ""), t:p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o);
   const P = SDC.SIG_PUB, pub = await crypto.subtle.importKey("jwk", { kty:P.kty, crv:P.crv, x:P.x, y:P.y, ext:true }, ec, false, []);
   const eph = await crypto.subtle.generateKey(ec, true, ["deriveKey"]), e = await crypto.subtle.exportKey("jwk", eph.publicKey), iv = crypto.getRandomValues(new Uint8Array(12));
   const k = await crypto.subtle.deriveKey({ name:"ECDH", public:pub }, eph.privateKey, { name:"AES-GCM", length:256 }, false, ["encrypt"]);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name:"AES-GCM", iv }, k, TE.encode(JSON.stringify(o))));
   SDC.sendRow("AV", LIST, X.e64(TE.encode(JSON.stringify({ x:e.x, y:e.y, iv:X.e64(iv), ct:X.e64(ct) }))));
+}
+/* the staff copy: opened with the key every approved teacher's dashboard already has; the dashboard shows only their own students */
+async function saveForStaff(dk, p){ const o = { n:p.n || p.name, e:"", g:String(p.g || p.grade || ""), t:p.t || p.teacher || "", a:p.a, at:p.at }; o.m = await mac(dk, o); SDC.sendRow("AVT", LIST, await PPSync.sealForStaff(o)); }
+/* the student's own account keys, from their name (staff only: needs the recovery key) */
+async function keysOf(n, encJwk){ const out = new Set(); if (!encJwk) return out;
+  const rsa = await crypto.subtle.importKey("jwk", encJwk, { name:"RSA-OAEP", hash:"SHA-256" }, false, ["decrypt"]), eid = hex(await sha("pp-e|" + String(n).trim().toLowerCase().replace(/\s+/g, " "))).slice(0, 32);
+  for (const r of await SDC.rows("E", eid, 60)){ try { out.add(X.e64(new Uint8Array(await crypto.subtle.decrypt({ name:"RSA-OAEP" }, rsa, X.d64(r.text))))); } catch(e){} }
+  return out; }
+/* one student's avatar, for the staff dashboard. null = none; ok:false = the entry didn't come from the student's own account */
+let SL = null, SLT = 0;
+async function forStaff(n, encJwk){
+  if (!encJwk) throw new Error("keys");
+  if (!SL || Date.now() - SLT > 60000){ const L = []; for (const r of await SDC.rows("AVT", LIST, 5000)){ const o = await PPSync.openForStaff(r.text, encJwk); if (o && o.n && is(o.a)) L.push(o); } SL = L; SLT = Date.now(); }
+  const L = SL.filter(o => sameName(o.n) === sameName(n)).sort((a, b) => b.at - a.at); if (!L.length) return null;
+  const dks = await keysOf(L[0].n, encJwk); for (const o of L) for (const dk of dks) if (await mac(dk, o) === o.m) return Object.assign({ ok:true }, o);
+  return Object.assign({ ok:false }, L[0]);
+}
+/* avatars chosen before the staff copy existed: the super admin's page adds it (once each) */
+async function addStaffCopies(all, encJwk){
+  const have = new Set(); for (const r of await SDC.rows("AVT", LIST, 5000)){ const o = await PPSync.openForStaff(r.text, encJwk); if (o && o.n) have.add(sameName(o.n) + "|" + o.a); }
+  let n = 0; for (const id of Object.keys(all)){ const o = all[id]; if (!o.ok || !o.dk || have.has(id + "|" + o.a)) continue; await saveForStaff(o.dk, o); n++; }
+  if (n) SDC.flush(); return n;
 }
 /* super admin page: every entry, newest first per student. sigJwk = the super admin's private key; encJwk = the recovery key, used to check entries */
 async function list(sigJwk, encJwk){
@@ -72,7 +96,7 @@ async function list(sigJwk, encJwk){
     const L = out[id].sort((a, b) => b.at - a.at), dks = [];
     if (rsa) try { const eid = hex(await sha("pp-e|" + String(L[0].n).trim().toLowerCase().replace(/\s+/g, " "))).slice(0, 32);
       for (const r of await SDC.rows("E", eid, 60)){ try { dks.push(X.e64(new Uint8Array(await crypto.subtle.decrypt({ name:"RSA-OAEP" }, rsa, X.d64(r.text))))); } catch(e){} } } catch(e){}
-    let ok = null; for (const o of L){ for (const dk of new Set(dks)) if (!ok && await mac(dk, o) === o.m) ok = o; if (ok) break; }
+    let ok = null; for (const o of L){ for (const dk of new Set(dks)) if (!ok && await mac(dk, o) === o.m) ok = Object.assign({ dk }, o); if (ok) break; }
     res[id] = Object.assign({ ok: !!ok }, ok || L[0]);
   }
   return res;
@@ -123,8 +147,8 @@ async function offer(p){
       await PPSync.avatarWrap(key(a), pw, p.dk); await PPSync.flush();
       let ok = false; for (let i = 0; i < 14 && !ok; i++){ await wait(i ? 3000 : 1500); try { ok = (await PPSync.findKey(key(a), pw)) === p.dk; } catch(e){} }   // only say "ready" once it really opens this account
       if (!ok) throw new Error("slow");
-      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a);
-      box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><h2 style="margin:6px 0">You\'re all set!</h2><p style="margin:0 0 10px">Sign in with</p><p class="notranslate" translate="no" style="margin:0;font-size:26px;font-weight:900;color:#DC2B3E">' + esc(a) + '</p><p style="margin:10px 0 0">and the password you just made. Forgot your avatar? Ask Mr. Ahmed.</p></div><button type="button" style="' + btn + '">Carry on</button>');
+      const at = Date.now(); await saveMine(p.dk, { a, at }); await saveForAdmin(p.dk, Object.assign({}, p, { a, at })); await saveForStaff(p.dk, Object.assign({}, p, { a, at })); SDC.flush(); remember(p.name, a);
+      box('<div style="text-align:center"><div style="font-size:60px;line-height:1.1" aria-hidden="true">' + icon(a) + '</div><h2 style="margin:6px 0">You\'re all set!</h2><p style="margin:0 0 10px">Sign in with</p><p class="notranslate" translate="no" style="margin:0;font-size:26px;font-weight:900;color:#DC2B3E">' + esc(a) + '</p><p style="margin:10px 0 0">and the password you just made. Forgot your avatar name? Ask your teacher.</p></div><button type="button" style="' + btn + '">Carry on</button>');
       bg.querySelector("button").onclick = close; bg.querySelector("button").focus();
     } catch(e){
       go.disabled = false; f.a.disabled = f.b.disabled = false; if (lb) lb.style.display = "block";
@@ -145,5 +169,5 @@ async function check(){
   } catch(e){}
 }
 if (!/admin\.html/.test(location.pathname)) setInterval(check, 2500);
-return { is, name, icon, key, eligible, mine, list, sameName, lastFor, remember, pwProblem, _check: check };
+return { is, name, icon, key, eligible, mine, list, forStaff, addStaffCopies, keysOf, sameName, lastFor, remember, pwProblem, _check: check };
 })();

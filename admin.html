@@ -11,9 +11,9 @@
 <script>try{if(window.top!==window.self){window.top.location=window.self.location}}catch(e){document.documentElement.style.display="none"}</script>
 <script src="/python-pathways/pp-sync.js?v=20261231av"></script>
 <script src="/python-pathways/answers-view.js?v=20261112all"></script>
-<script src="sdc.js?v=20261231av"></script>
+<script src="sdc.js?v=20261231aw"></script>
 <script src="staff-pw.js?v=20261231a"></script>
-<script src="avatar.js?v=20261231a"></script>
+<script src="avatar.js?v=20261231b"></script>
 <script src="/python-pathways/game-dev-data.js?v=20261207sa"></script>
 <style>
 :root{
@@ -162,11 +162,11 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
         <h2><span id="stTitle">Students</span> <span class="n" id="stCount">0</span></h2>
         <p class="muted small" style="margin-top:4px" id="stIntro">Open a student to see their progress and send them feedback. Press <b>🔀 Move teacher / class</b> if a student chose the wrong teacher or class, or <b>✏️ Change course</b> to change their course, grade or level.</p>
         <div id="stWarn"></div>
-        <div id="resetBox"></div><div id="unlockBox"></div>
+        <div id="resetBox"></div><div id="unlockBox"></div><div id="avReqBox"></div>
         <div id="slowBox"></div>
         <div id="vwait"></div>
         <div id="dreq"></div>
-        <div class="row" style="margin-top:12px"><input class="t" id="stQ" placeholder="Search name or email" style="max-width:280px">
+        <div class="row" style="margin-top:12px"><input class="t" id="stQ" placeholder="Search name, e.g. Sara Khan grade 7" style="max-width:280px">
           <select class="t" id="stC" style="max-width:190px"><option value="">All courses</option><option value="cs">Computer Science</option><option value="design">Design</option><option value="it">IT</option></select>
           <select class="t" id="stK" style="max-width:240px"><option value="">All classes</option></select>
           <select class="t" id="stCr" style="max-width:170px" title="Choose a class and a criterion to see the class's feedback"><option value="">Choose criterion</option><option>A</option><option>B</option><option>C</option><option>D</option></select>
@@ -211,10 +211,10 @@ details.blk{border:1px solid var(--line);border-radius:10px;padding:8px 12px;mar
     <section id="t-avatars" class="hidden">
       <div class="card">
         <h2>Avatar names <span class="n" id="avCount">0</span></h2>
-        <p class="muted small" style="margin-top:4px">Only the super admin can open this list. Use it to tell a student their avatar name if they forget it. Passwords are never shown.</p>
+        <p class="muted small" style="margin-top:4px">Only the super admin can open this full list. Teachers can see the avatar names of their own students, one at a time, on <b>Students &amp; progress</b>. Passwords are never shown.</p>
         <div class="row" style="margin-top:12px"><input class="t" id="avQ" placeholder="Search student or avatar" style="max-width:260px">
           <select class="t" id="avG" style="max-width:150px"><option value="">All grades</option></select>
-          <select class="t" id="avS" style="max-width:190px"><option value="">Everyone</option><option value="set" selected>Has an avatar</option><option value="none">No avatar yet</option></select>
+          <select class="t" id="avS" style="max-width:190px"><option value="">Everyone</option><option value="set">Has an avatar</option><option value="none">No avatar yet</option></select>
           <button class="btn ghost sm" id="avR">↻ Refresh</button></div>
         <div id="avMsg"></div>
         <div class="scroll" style="margin-top:12px"><table class="tbl" id="avTbl"></table></div>
@@ -1243,9 +1243,50 @@ function progressCell(s){
   const d = dsSummary(s.ds); if (!d || !Object.keys(d).length) return taskCell(s);
   return Object.keys(d).map(c => `<span class="pill ${d[c].sub ? "ok" : ""}" title="Criterion ${c}">${c}: ${d[c].done}/4${d[c].sub ? " ✓" : ""}</span>`).join(" ");
 }
+/* ---- finding a student (31 Dec 2026): any word order, middle names, "grade 7", and names spelled another way (Mikhail / Mikaeel) ---- */
+const plainN = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const soundOf = w => { w = plainN(w).replace(/[^a-z]/g, ""); const v = /^[aeiou]/.test(w) ? "a" : ""; return v + w.replace(/kh|ck|q|c/g, "k").replace(/ph/g, "f").replace(/[aeiouyh]/g, "").replace(/(.)\1+/g, "$1"); };
+function readSearch(t){ t = plainN(t).trim(); let g = ""; t = t.replace(/\b(?:grade|gr|g|year)\s*\.?(\d{1,2})\b/g, (_, n) => { g = String(+n); return " "; }); return { g, w: t.split(/[\s,]+/).filter(x => x && x !== "of" && x !== "in") }; }
+function searchHit(s, Q, loose){ if (Q.g && String(s.grade == null ? s.g || "" : s.grade) !== Q.g) return false; const hay = plainN((s.name || s.n || "") + " " + (s.email || "") + " " + (s.extra || "")), words = plainN(s.name || s.n).split(/[^a-z]+/).filter(Boolean).map(soundOf);
+  return Q.w.every(w => hay.includes(w) || (loose && w.length > 3 && soundOf(w).length > 1 && words.includes(soundOf(w)))); }
+const findIn = (L, Q) => { const a = L.filter(s => searchHit(s, Q)); return a.length || !Q.w.length ? a : L.filter(s => searchHit(s, Q, true)); };
+/* the super admin's search also looks at the saved accounts themselves, so a student whose sign-ins aren't in the log is still found */
+const SPELL = [["mikaeel", "mikail", "mikhail", "mikael", "mikaeil", "mikhael", "mikaail"], ["mohammed", "mohamed", "muhammad", "mohammad", "muhammed"], ["ahmed", "ahmad"], ["omar", "umar"], ["yousef", "youssef", "yusuf", "yousuf"], ["sara", "sarah"]];
+const FOUND = {}; let findT = null, finding = "";
+function foundList(){ return Object.values(FOUND).filter(Boolean); }
+function lookOnline(Q, done){
+  if (!isSuper() || !RKEY || !window.Avatar || Q.w.length < 2 || Q.w.length > 4) return; clearTimeout(findT);
+  findT = setTimeout(async () => {
+    let c = [[]]; Q.w.forEach(w => { const v = [w].concat((SPELL.find(g => g.includes(w)) || []).filter(x => x !== w)); c = c.flatMap(a => v.map(x => a.concat(x))); });
+    const names = c.map(a => a.join(" ")).filter(n => !(n in FOUND)).slice(0, 14); if (!names.length) return;
+    finding = Q.w.join(" "); done();
+    await Promise.all(names.map(async n => { try { const ks = await Avatar.keysOf(n, RKEY); FOUND[n] = null;
+      for (const dk of ks){ const got = await PPSync.pull(dk), a = got && got.bundle && got.bundle.acct; if (!a || !a.name) continue;
+        FOUND[n] = { key:SDC.keyOf(a.email || "", a.name), name:a.name, email:a.email || "", grade:String(a.grade || ""), teacher:a.teacher || "", level:a.path || "", course:"cs", last:+got.savedAt || 0, active:+got.savedAt || 0, signins:0, also:[], found:1 }; break; } } catch(e){ delete FOUND[n]; } }));
+    finding = ""; done();
+  }, 700);
+}
+/* students to search in: the normal list, then (super admin) accounts hidden from it, then accounts found online */
+function searchPool(Q){
+  const L = students(); if (!isSuper() || !Q.w.length) return L; const have = new Set(L.map(s => s.key + "#" + s.course));
+  students({ all:true }).forEach(s => { if (!have.has(s.key + "#" + s.course)){ have.add(s.key + "#" + s.course); L.push(Object.assign(s, { hid:1 })); } });
+  const names = new Set(L.filter(s => s.course === "cs").map(s => Avatar.sameName(s.name))); foundList().forEach(s => { if (!names.has(Avatar.sameName(s.name))){ names.add(Avatar.sameName(s.name)); L.push(s); } });
+  return L;
+}
+/* put one removed student back: on the list, and able to sign in again */
+async function putBack(s){
+  const all = students({ all:true }).filter(x => x.key === s.key), id = await SDC.idOf(s.email || "", s.name), at = Date.now(), objs = [];
+  for (const r of await SDC.rows("S", id, 30)){ const o = await SDC.verify(r.text); if (o && o.k === id) objs.push(o); } objs.sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (objs[0] && objs[0].del){ const before = objs.find(o => !o.del && o.c); let o;
+    if (before){ o = Object.assign({}, before, { at, rs:1 }); delete o.del; } else o = { k:id, c:s.course, g:String(s.grade || ""), t:s.teacher || "", l: s.course === "cs" ? s.level || "" : "", cls: s.course !== "cs" ? s.cls || "" : "", at, rs:1 };
+    SDC.sendRow("S", id, await signAssign(o)); }
+  all.forEach(x => { const ex = { student:{ name:x.name, email:x.email || "", key:x.key, course:x.course || "" } }; SDC.log("adminundelete", { name:"(admin)", course:x.course || "", grade:x.grade || "", teacher:x.teacher || "" }, ex); ROWS.push(Object.assign({ sdc:1, type:"adminundelete", when:at, acct:{ name:"(admin)" } }, ex)); });
+  SDC.flush();
+}
 function renderStudents(){
-  const q = $("stQ").value.trim().toLowerCase(), cf = $("stC").value;
-  const all0 = students().filter(s => (!cf || s.course === cf) && (!q || (s.name + " " + (s.email || "")).toLowerCase().indexOf(q) >= 0));
+  const Q = readSearch($("stQ").value), cf = $("stC").value;
+  const all0 = findIn(searchPool(Q).filter(s => !cf || s.course === cf), Q);
+  if (Q.w.length > 1 && !all0.some(s => searchHit(s, Q))) lookOnline(Q, renderStudents);
   { const sel = $("stK"), cur = sel.value, ks = {}; all0.forEach(s => { ks[classKey(s)] = s; });
     sel.innerHTML = `<option value="">All classes</option>` + Object.entries(ks).sort((a, b) => classLabel(a[1]).localeCompare(classLabel(b[1]), undefined, { numeric:true })).map(([k, c]) => `<option value="${esc(k)}">${esc(classLabel(c))}</option>`).join("");
     sel.value = ks[cur] ? cur : ""; }
@@ -1254,12 +1295,12 @@ function renderStudents(){
   $("stWarn").innerHTML = !isSuper() && !sheetId(pyLink()) ? `<div class="notice warn">Your dashboard isn't connected to the class data yet. Ask the super admin to open <b>Setup</b> and press <b>Save setup</b>.</div>`
     : isSuper() && !sheetId(pyLink()) && !sheetId(dsLink()) ? `<div class="notice warn"><b>This computer isn't connected to the class data yet</b>, so no students show. Open <b>⚙️ Setup</b>, paste the two sheet links and press <b>Save setup</b> once: after that every computer you sign in on connects by itself.</div>` : "" + (RKEY ? "" : `<div class="notice warn small">👁 Live view and 🙋 help requests aren't set up on this computer yet: ${isSuper() ? "lock and sign in again as super admin." : "ask the super admin to sign in to the dashboard and press <b>Save setup</b> once, then sign in again."}</div>`);
   $("stTbl").innerHTML = `<tr><th>Student</th><th>Course</th><th>Grade</th><th>Level / class</th><th>Teacher</th><th>Progress</th><th>Online / last active</th><th></th></tr>` +
-    (list.length ? list.map((s, i) => `<tr><td><b>${esc(s.name)}</b><div class="em">${esc(s.email || "no email on record")}</div>${s.wrong ? `<span class="pill bad">${s.wrong} wrong-course</span>` : ""}${s.unv && s.unv > (s.last || 0) ? ` <span class="pill warn" title="Signed up, waiting for a teacher to approve the account">⏳ waiting for approval</span>` : ""}</td>
+    (list.length ? list.map((s, i) => `<tr><td><b>${esc(s.name)}</b><div class="em">${esc(s.email || "no email on record")}</div>${s.hid ? `<span class="pill bad" title="This account was removed from the list">removed from the list</span> <button class="btn ghost sm" data-back="${i}">♻️ Put back</button>` : ""}${s.found ? `<span class="pill" title="This account is saved online, but the sign-in log has no record of it">found online</span>` : ""}${s.wrong ? `<span class="pill bad">${s.wrong} wrong-course</span>` : ""}${s.unv && s.unv > (s.last || 0) ? ` <span class="pill warn" title="Signed up, waiting for a teacher to approve the account">⏳ waiting for approval</span>` : ""}</td>
       <td>${pill(s.course)}${s.also && s.also.length ? `<div class="em" title="Also takes ${esc(s.also.map(x => C[x] ? C[x].name : x).join(", "))}">also ${esc(s.also.map(x => C[x] ? C[x].short : x).join(", "))}</div>` : ""}</td><td>${s.grade ? "G" + esc(s.grade) : ""}</td><td>${esc(s.course === "cs" ? levelName("cs", s.level) : s.cls || "")}</td><td>${esc(s.teacher || "")}</td>
       <td class="small">${progressCell(s)}</td>
       <td class="small" data-lc="${i}">${liveCell(s)}</td>
-      <td><div class="acts"><button class="btn sm" data-lv="${i}" style="background:#1E8A55;color:#fff;border-color:#1E8A55" title="See what this student is working on right now">👁 Live view</button>${isSuper() || TKEY ? `<button class="btn sm" data-mv="${i}" title="Move a student who chose the wrong teacher or class">🔀 Move teacher / class</button><button class="btn sm" data-ed="${i}" title="Change course, grade, level or teacher">✏️ Change course</button>` : ""}<button class="btn ghost sm" data-pr="${i}">Progress &amp; feedback</button><button class="btn ghost sm" data-fp="${i}" title="Download this student's feedback as a PDF">📄 Feedback PDF</button>${s.course === "cs" ? `<button class="btn ghost sm" data-vp="${i}" title="Show or hide this student's PIN">👁 PIN</button>${PIN_DONE[s.key] ? `<button class="btn ok sm" data-pin="${i}" style="background:#1E8A55;color:#fff" title="PIN reset done. Press to reset it again">✓ Done</button>` : `<button class="btn ghost sm" data-pin="${i}">🔑 Reset PIN</button>`}` : (PIN_DONE[s.key + "#pw"] ? `<button class="btn ok sm" data-dpw="${i}" style="background:#1E8A55;color:#fff" title="Password reset done. Press to reset it again">✓ Done</button>` : `<button class="btn ghost sm" data-dpw="${i}">🔑 Reset password</button>`)}${isSuper() ? `<button class="btn ghost sm" data-av="${i}" title="Show or hide this student's avatar name">🦊 Avatar</button>` : ""}${isSuper() ? delBtn(s, i) : ""}</div></td></tr>`).join("")
-      : `<tr><td colspan="8" class="muted">${isSuper() ? "No students yet. They appear here after signing in through the platform." : "No students have chosen you as their teacher yet."}</td></tr>`);
+      <td><div class="acts"><button class="btn sm" data-lv="${i}" style="background:#1E8A55;color:#fff;border-color:#1E8A55" title="See what this student is working on right now">👁 Live view</button>${isSuper() || TKEY ? `<button class="btn sm" data-mv="${i}" title="Move a student who chose the wrong teacher or class">🔀 Move teacher / class</button><button class="btn sm" data-ed="${i}" title="Change course, grade, level or teacher">✏️ Change course</button>` : ""}<button class="btn ghost sm" data-pr="${i}">Progress &amp; feedback</button><button class="btn ghost sm" data-fp="${i}" title="Download this student's feedback as a PDF">📄 Feedback PDF</button>${s.course === "cs" ? `<button class="btn ghost sm" data-vp="${i}" title="Show or hide this student's PIN">👁 PIN</button>${PIN_DONE[s.key] ? `<button class="btn ok sm" data-pin="${i}" style="background:#1E8A55;color:#fff" title="PIN reset done. Press to reset it again">✓ Done</button>` : `<button class="btn ghost sm" data-pin="${i}">🔑 Reset PIN</button>`}` : (PIN_DONE[s.key + "#pw"] ? `<button class="btn ok sm" data-dpw="${i}" style="background:#1E8A55;color:#fff" title="Password reset done. Press to reset it again">✓ Done</button>` : `<button class="btn ghost sm" data-dpw="${i}">🔑 Reset password</button>`)}${window.Avatar ? `<button class="btn ghost sm" data-av="${i}" title="Show or hide this student's avatar name">🦊 Avatar</button>` : ""}${isSuper() ? delBtn(s, i) : ""}</div></td></tr>`).join("")
+      : `<tr><td colspan="8" class="muted">${finding ? "Looking for the account online…" : Q.w.length || Q.g ? "No student matches that search." + (isSuper() ? "" : " You only see your own students.") : isSuper() ? "No students yet. They appear here after signing in through the platform." : "No students have chosen you as their teacher yet."}</td></tr>`);
   $("stTbl").querySelectorAll("[data-ed]").forEach(b => b.onclick = () => editStudent(list[+b.dataset.ed]));
   $("stTbl").querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moveStudent(list[+b.dataset.mv]));
   $("stTbl").querySelectorAll("[data-pr]").forEach(b => b.onclick = () => openProgress(list[+b.dataset.pr]));
@@ -1274,9 +1315,11 @@ function renderStudents(){
   $("stTbl").querySelectorAll("[data-av]").forEach(b => b.onclick = async () => {
     if (b.dataset.shown){ delete b.dataset.shown; b.textContent = "🦊 Avatar"; return; }
     const s = list[+b.dataset.av]; b.disabled = true; b.textContent = "Opening…";
-    try { await loadAvatars(); const o = AVS[Avatar.sameName(s.name)]; b.dataset.shown = "1"; b.innerHTML = o ? Avatar.icon(o.a) + " <b>" + esc(o.a) + "</b>" + (o.ok ? "" : " ⚠️ not confirmed") : "No avatar yet"; b.title = "Click to hide"; }
-    catch(e){ b.textContent = "🦊 Avatar"; toast(e.message === "keys" ? "Sign out and sign in again as super admin to open avatar names." : "The avatar list couldn't be read. Check the internet connection."); }
+    try { const o = await avatarOf(s); b.dataset.shown = "1"; b.innerHTML = o ? Avatar.icon(o.a) + " <b>" + esc(o.a) + "</b>" + (o.ok ? "" : " ⚠️ not confirmed") : "No avatar yet"; b.title = "Click to hide"; if (o && o.ok) avatarNote(s, o.a); }
+    catch(e){ b.textContent = "🦊 Avatar"; toast(e.message === "keys" ? "Sign out and sign in again to open avatar names." : "The avatar list couldn't be read. Check the internet connection."); }
     b.disabled = false; });
+  $("stTbl").querySelectorAll("[data-back]").forEach(b => b.onclick = async () => { const s = list[+b.dataset.back]; if (!confirm("Put " + s.name + " back on the list? They will be able to sign in again.")) return; b.disabled = true;
+    try { await putBack(s); toast(s.name + " is back on the list."); renderStudents(); } catch(e){ b.disabled = false; toast("Couldn't do that just now. Try again."); } });
   $("stTbl").querySelectorAll("[data-del]").forEach(b => b.onclick = () => deleteStudent(list[+b.dataset.del]));
   renderClassFeedback(list);
 }
@@ -1285,20 +1328,51 @@ let AVS = {}, AVAT = 0;
 async function loadAvatars(force){
   if (!isSuper() || !PRIV || !PRIV.sig || !window.Avatar) throw new Error("keys");
   if (!force && Date.now() - AVAT < 60000) return AVS;
-  AVS = await Avatar.list(PRIV.sig, RKEY); AVAT = Date.now(); return AVS;
+  AVS = await Avatar.list(PRIV.sig, RKEY); AVAT = Date.now(); Avatar.addStaffCopies(AVS, RKEY).catch(() => {}); return AVS;
+}
+/* one student's avatar: the super admin's list, or (teachers) the staff copy, for their own students only */
+async function avatarOf(s){
+  if (isSuper()){ await loadAvatars(); return AVS[Avatar.sameName(s.name)] || null; }
+  if (!canSee(s.teacher)) throw new Error("own"); return Avatar.forStaff(s.name, RKEY);
+}
+/* a message for the teacher to send from their own Outlook. The platform sends nothing and fills in no address */
+function avatarNote(s, a){
+  const first = String(s.name).trim().split(/\s+/)[0], site = location.origin + "/", me = isSuper() ? "Mr. Ahmed" : (ME && ME.name) || "", sub = "Your avatar name", txt = `Hi ${first},\n\nYour avatar name for Design and Computing is: ${a}\n\nSign in at ${site} with your avatar name and your own password. Please don't share them with anyone.\n\n${me}`;
+  const m = document.createElement("div"); m.style.cssText = "position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+  m.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Avatar name" class="card" style="max-width:460px;width:100%;max-height:92vh;overflow:auto"><h2 class="notranslate">${Avatar.icon(a)} ${esc(a)}</h2><p class="muted small" style="margin:4px 0 10px">${esc(s.name)}'s avatar name. Copy the message, then send it from your own Outlook to the student.</p>
+    <textarea class="t" readonly style="width:100%;min-height:190px;font:inherit">${esc(txt)}</textarea><div class="row" style="margin-top:10px"><button class="btn" data-c>📋 Copy message</button><a class="btn ghost" style="text-decoration:none" href="mailto:?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(txt)}">✉️ Open in my email</a><button class="btn ghost" data-x>Close</button></div></div>`;
+  document.body.appendChild(m); m.querySelector("[data-x]").onclick = () => m.remove(); m.onclick = e => { if (e.target === m) m.remove(); };
+  m.querySelector("[data-c]").onclick = async () => { const t = m.querySelector("textarea"); try { await navigator.clipboard.writeText(txt); } catch(e){ t.select(); document.execCommand("copy"); } toast("Copied. Paste it into a new Outlook email."); };
+}
+/* students who pressed "I forgot my avatar name" */
+function renderAvatarReqs(){
+  const box = $("avReqBox"); if (!box || !window.Avatar) return; const req = {}, done = {};
+  ROWS.forEach(r => { if (!r.acct || !r.acct.name) return; const k = Avatar.sameName(r.acct.name);
+    if (r.type === "avatarrequest" && Date.now() - r.when < 14 * 86400000 && (!req[k] || req[k].when < r.when)) req[k] = Object.assign({ k }, r); if (r.type === "avatardone") done[k] = Math.max(done[k] || 0, r.when); });
+  const all = students(), list = Object.values(req).filter(r => !(done[r.k] >= r.when)).map(r => Object.assign(r, { s: all.find(x => Avatar.sameName(x.name) === r.k) || null })).filter(r => r.s ? canSee(r.s.teacher) : canSee(r.acct.teacher)).sort((a, b) => b.when - a.when);
+  if (!list.length){ box.innerHTML = ""; return; }
+  box.innerHTML = `<div class="card" style="margin:10px 0;border-left:6px solid #1B2D4E;padding:14px 16px"><h3 style="margin:0">🦊 Avatar requests (${list.length})</h3>
+    <p class="small muted" style="margin:4px 0 8px">These students forgot their avatar name. Press <b>Show avatar</b>, then send it to them from your own Outlook. Check the name first: anyone can fill in the request, so only send it to the student's own school account.</p>
+    <div class="scroll"><table class="tbl"><tr><th>Student</th><th>Grade</th><th>Asked</th><th></th></tr>${list.map((r, i) => `<tr><td><b>${esc(r.s ? r.s.name : r.acct.name)}</b><div class="em">${esc((r.s && r.s.teacher) || r.acct.teacher || "")}${r.s ? "" : " · not on your list: check the spelling"}</div></td><td>${esc(r.acct.grade || (r.s && r.s.grade) || "")}</td><td class="small">${esc(fmtDT(r.when))}</td>
+      <td><div class="acts">${r.s ? `<button class="btn sm" data-ra="${i}">🦊 Show avatar</button>` : ""}<button class="btn ghost sm" data-rd="${i}">✓ Done</button></div></td></tr>`).join("")}</table></div></div>`;
+  box.querySelectorAll("[data-ra]").forEach(b => b.onclick = async () => { const r = list[+b.dataset.ra]; b.disabled = true;
+    try { const o = await avatarOf(r.s); if (!o) toast(r.s.name + " has no avatar yet: they still sign in the usual way."); else if (!o.ok) toast("This avatar couldn't be confirmed. Ask the super admin to check it."); else avatarNote(r.s, o.a); } catch(e){ toast(e.message === "keys" ? "Sign out and sign in again to open avatar names." : "The avatar name couldn't be read. Check the internet connection."); } b.disabled = false; });
+  box.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { const a = list[+b.dataset.rd].acct; SDC.log("avatardone", { name:a.name, email:"", course:a.course, teacher:a.teacher }, { by: isSuper() ? "(admin)" : (ME && ME.name) || "" }); ROWS.push({ sdc:1, type:"avatardone", when:Date.now(), acct:a }); renderAvatarReqs(); });
 }
 async function renderAvatars(load){
   if (!isSuper()) return;
   if (load){ $("avMsg").innerHTML = `<p class="muted small">Opening the list…</p>`;
     try { await loadAvatars(load === "force"); $("avMsg").innerHTML = ""; } catch(e){ $("avMsg").innerHTML = `<div class="notice warn">${e.message === "keys" ? "Sign out and sign in again as super admin to open this list." : "The list couldn't be read. Check the internet connection and press Refresh."}</div>`; } }
-  const all = {}; students().forEach(s => { const k = Avatar.sameName(s.name); if (!all[k]) all[k] = { n:s.name, g:String(s.grade || ""), o:AVS[k] || null }; });
+  const Q = readSearch($("avQ").value), all = {}; searchPool(Q).forEach(s => { const k = Avatar.sameName(s.name); if (!all[k]) all[k] = { n:s.name, g:String(s.grade || ""), o:AVS[k] || null }; });
   Object.keys(AVS).forEach(k => { if (!all[k]) all[k] = { n:AVS[k].n, g:String(AVS[k].g || ""), o:AVS[k] }; });
   const V = Object.values(all), gs = [...new Set(V.map(x => x.g).filter(Boolean))].sort((a, b) => a - b), cur = $("avG").value;
   $("avG").innerHTML = `<option value="">All grades</option>` + gs.map(g => `<option value="${esc(g)}">Grade ${esc(g)}</option>`).join(""); $("avG").value = gs.includes(cur) ? cur : "";
-  const q = $("avQ").value.trim().toLowerCase(), g = $("avG").value, st = $("avS").value;
-  const L = V.filter(x => (!g || x.g === g) && (!st || (st === "set") === !!x.o) && (!q || (x.n + " " + (x.o ? x.o.a : "")).toLowerCase().includes(q))).sort((a, b) => a.g.localeCompare(b.g, undefined, { numeric:true }) || a.n.localeCompare(b.n));
+  const g = $("avG").value, st = $("avS").value;
+  V.forEach(x => { x.extra = x.o ? x.o.a : ""; });
+  const F = findIn(V.filter(x => (!g || x.g === g) && (!st || (st === "set") === !!x.o)), Q); if (Q.w.length > 1 && !F.some(x => searchHit(x, Q))) lookOnline(Q, renderAvatars);
+  const L = F.sort((a, b) => a.g.localeCompare(b.g, undefined, { numeric:true }) || a.n.localeCompare(b.n));
   $("avCount").textContent = L.length;
-  $("avTbl").innerHTML = `<tr><th>Grade</th><th>Student name</th><th>Avatar name</th><th>Chosen on</th></tr>` + (L.map(x => `<tr><td>${x.g ? "G" + esc(x.g) : ""}</td><td><b>${esc(x.n)}</b></td><td class="notranslate">${x.o ? `${Avatar.icon(x.o.a)} <b>${esc(x.o.a)}</b>${x.o.ok ? "" : ` <span class="pill warn" title="This entry couldn't be matched to the student's own account. Check with the student.">not confirmed</span>`}` : `<span class="muted">Not yet</span>`}</td><td class="small">${x.o ? esc(fmtDT(x.o.at)) : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">No avatars match.</td></tr>`);
+  $("avTbl").innerHTML = `<tr><th>Grade</th><th>Student name</th><th>Avatar name</th><th>Chosen on</th></tr>` + (L.map(x => `<tr><td>${x.g ? "G" + esc(x.g) : ""}</td><td><b>${esc(x.n)}</b></td><td class="notranslate">${x.o ? `${Avatar.icon(x.o.a)} <b>${esc(x.o.a)}</b>${x.o.ok ? "" : ` <span class="pill warn" title="This entry couldn't be matched to the student's own account. Check with the student.">not confirmed</span>`}` : `<span class="muted">Not yet</span>`}</td><td class="small">${x.o ? esc(fmtDT(x.o.at)) : ""}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${finding ? "Looking for the account online…" : "No student matches that search."}</td></tr>`);
 }
 ["avG", "avS"].forEach(id => $(id).onchange = () => renderAvatars()); $("avQ").oninput = () => renderAvatars(); $("avR").onclick = () => renderAvatars("force");
 /* ---- class feedback on screen: choose a class and a criterion, and every student's feedback shows here ---- */
@@ -2481,7 +2555,7 @@ function renderStudy(){
       <div class="scroll" style="margin-top:6px"><table class="tbl"><tr><th>When</th><th>Topic</th><th>Score</th><th>Effort</th><th>Work time</th><th>Strengths and gaps</th></tr>${recent || `<tr><td colspan="6" class="muted">No finished topics yet.</td></tr>`}</table></div>
     </div>`; }).join("");
 }
-function renderAll(){ setTimeout(lessonPopups, 800); setTimeout(purgeNamed, 1500); setTimeout(restoreNamed, 2500); renderHP(); renderResets(); renderUnlocks(); renderSlow(); renderVerifyWaiting(); renderDesignRequests(); renderStudents(); renderLog(); try { renderStudy(); } catch(e){} try { renderGameDev(); } catch(e){} setTimeout(healDeletes, 1500); }
+function renderAll(){ setTimeout(lessonPopups, 800); setTimeout(purgeNamed, 1500); setTimeout(restoreNamed, 2500); renderHP(); renderResets(); renderUnlocks(); renderAvatarReqs(); renderSlow(); renderVerifyWaiting(); renderDesignRequests(); renderStudents(); renderLog(); try { renderStudy(); } catch(e){} try { renderGameDev(); } catch(e){} setTimeout(healDeletes, 1500); }
 /* ---------- students who signed up but can't get in because they haven't verified their email ---------- */
 /* ---------- students who've been stuck on one task for a long time (after two reminders on their screen) ---------- */
 function renderSlow(){

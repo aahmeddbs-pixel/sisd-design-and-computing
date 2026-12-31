@@ -811,6 +811,31 @@ async function resetDone(r){
   if (!VERIFY.url || offline()) return false;
   try { const x = await jsonp({ a:"notify", k:"reset-done", e:normEmail(r.email), n:String(r.name || "").slice(0, 80), c:r.course || "design", s:String(r.secret || "") }, 20000); return !!(x && x.ok); } catch(e){ return false; }
 }
+/* forgotten avatar name: the student's name, grade and teacher go to the teacher's dashboard ("Avatar requests").
+   No email address is asked for or used: the teacher sends the avatar name from their own Outlook. */
+async function avatarDialog(o){
+  o = o || {}; const c = o.course === "it" ? "it" : o.course === "cs" ? "cs" : "design", h = t => String(t == null ? "" : t).replace(/[&<>"]/g, x => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[x]));
+  let names = BASE_TEACHERS.slice(); try { (await teacherNames()).forEach(n => { if (!names.some(x => sameTeacher(x, n))) names.push(n); }); } catch(e){}
+  const bg = document.createElement("div"), fs = "width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #C9D1E0;border-radius:10px;margin-top:4px;background:#fff;color:#16223A", lb = "display:block;font-weight:700;font-size:14px;margin-bottom:10px";
+  bg.style.cssText = "position:fixed;inset:0;background:rgba(16,24,40,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px";
+  bg.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Forgot your avatar name" style="background:#fff;color:#16223A;border-radius:16px;max-width:440px;width:100%;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.3);font-family:inherit;max-height:92vh;overflow:auto">
+    <h2 style="margin:0 0 6px;font-size:22px">🦊 Forgot your avatar name?</h2>
+    <p style="margin:0 0 14px;color:#5B6782;font-size:14px">Ask your teacher here. They will send it to your school email themselves, or tell you in class.</p>
+    <label style="${lb}">Your full name<input id="avName" autocomplete="name" style="${fs}" placeholder="First and last name" value="${h(o.name || "")}"></label>
+    <label style="${lb}">Your grade<select id="avGrade" style="${fs}"><option value="">Choose</option>${[6,7,8,9,10,11,12].map(g => `<option value="${g}">Grade ${g}</option>`).join("")}</select></label>
+    <label style="${lb}">Your teacher<select id="avTeacher" style="${fs}"><option value="">Choose</option>${names.map(n => `<option${o.teacher && sameTeacher(o.teacher, n) ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>
+    <div id="avMsg" role="status" style="font-size:14px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="avGo" style="background:#DC2B3E;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">Ask my teacher</button><button type="button" id="avX" style="background:#EEF1F7;color:#1B2D4E;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer">Close</button></div></div>`;
+  document.body.appendChild(bg);
+  const q = x => bg.querySelector(x), say = (t, ok) => { q("#avMsg").innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:${ok ? "#E7F6EE" : "#FDECEE"};color:${ok ? "#14633C" : "#9B1C2C"}">${t}</div>`; };
+  q("#avX").onclick = () => bg.remove(); bg.onclick = e => { if (e.target === bg) bg.remove(); }; q("#avName").focus();
+  q("#avGo").onclick = () => {
+    const name = q("#avName").value.trim().replace(/\s+/g, " ").slice(0, 80), grade = q("#avGrade").value, teacher = q("#avTeacher").value;
+    if (name.split(" ").length < 2) return say("Type your first and last name."); if (!grade) return say("Choose your grade."); if (!teacher) return say("Choose your teacher.");
+    log("avatarrequest", { name, email:"", course:c, grade, teacher }); try { flush(); } catch(e){}
+    say("<b>Request sent.</b> Your teacher will give you your avatar name.", true); q("#avGo").remove(); q("#avX").textContent = "OK";
+  };
+}
 async function forgotDialog(o){
   o = o || {}; const c = o.course === "cs" ? "cs" : o.course === "it" ? "it" : "design", what = c === "cs" ? "PIN" : "password";
   const h = t => String(t == null ? "" : t).replace(/[&<>"]/g, x => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[x]));
@@ -825,9 +850,11 @@ async function forgotDialog(o){
     <label style="display:block;font-weight:700;font-size:14px;margin-bottom:10px">${c === "cs" ? "School email" : "School email, or your username"}<input id="fgEmail" type="text" autocomplete="username" style="${fs}" value="${h(o.email || "")}" placeholder="School email"></label>
     <label style="display:block;font-weight:700;font-size:14px;margin-bottom:12px">Your teacher<select id="fgTeacher" style="${fs}"><option value="">Not sure</option>${names.map(n => `<option${o.teacher && sameTeacher(o.teacher, n) ? " selected" : ""}>${h(n)}</option>`).join("")}</select></label>
     <div id="fgMsg" style="font-size:14px;margin-bottom:10px"></div>
+    <p style="margin:0 0 12px;font-size:14px"><button type="button" id="fgAv" style="background:none;border:0;padding:0;font:inherit;font-weight:800;color:#1B2D4E;text-decoration:underline;cursor:pointer">🦊 I sign in with an avatar and forgot its name</button></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" id="fgGo" style="background:#DC2B3E;color:#fff;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:800;cursor:pointer">Ask for a reset</button><button type="button" id="fgX" style="background:#EEF1F7;color:#1B2D4E;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer">Close</button></div></div>`;
   document.body.appendChild(bg);
   const q = x => bg.querySelector(x), close = () => bg.remove();
+  q("#fgAv").onclick = () => { const n = q("#fgName").value, t = q("#fgTeacher").value; close(); avatarDialog({ course:c, name:n, teacher:t }); };
   q("#fgX").onclick = close; bg.onclick = e => { if (e.target === bg) close(); };
   setTimeout(() => (q(o.name ? "#fgEmail" : "#fgName") || {}).focus && q(o.name ? "#fgEmail" : "#fgName").focus(), 50);
   const say = (t, ok) => { q("#fgMsg").innerHTML = `<div style="padding:10px 12px;border-radius:10px;background:${ok ? "#E7F6EE" : "#FDECEE"};color:${ok ? "#14633C" : "#9B1C2C"}">${t}</div>`; };
@@ -1813,7 +1840,7 @@ const watch = (() => {
   return { on: f => { fn = f; setTimeout(check, 20000); }, check };
 })();
 return { restoredAcct, RESTORED, adminStatus, adminUnlock, adminPending,adminSetup, adminTotpBegin, adminPwProblem, ADMIN_APPROVER, jsonp, PORTAL, COURSES, g10Pair, gradeOK, studyPlusOK, studyPlusEmail, studyReport, STUDY_PLUS, nameCode, course, courseLabel, gate, setGate, patchGate, clearGate, require, leave, ay, rolled, freshSwitches, confirm, canSignUp, isDeleted, isTester, testerPw, TESTERS, DELETED, lookup, register,
-  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
+  log, task, strip, setSignedIn, signedOutNotice, VERIFY, verifyOn, isVerified, verifyStatuses, startVerify, notifyRequest, forgot, forgotDialog, avatarDialog, resetDone, unlockRequest, unlockedAt, lockHelp, lockIds, emailCode, checkCode, usernameOf, isUsername, verifyMsg, verifyGate, sinceMs, work, WORK_GOAL_MIN, CONTROL, canon, verifyState, loadState, fastState, publishFast, csvRows, surname, sameTeacher, teacherNames, hiddenTeacherNames, sendFeedback, getFeedback, showFeedbackButton, LANGS, getLang, setLang, langPicker, gloss, listen, stopReading, speak, slow, live, watchAssign: f => watch.on(f), dirReady, rank, saveBadge, narrate, stopNarrating, narrator, setNarrator, SIG_PUB, idOf, keyOf, rows, sendRow, verify, flush, esc, offline, _internal:{ e64, d64, u8ToB64Text, b64ToText, SYNC, LOG } };
 })();
 
 /* ---------- Readable everywhere: light mode, dark mode, any screen ----------
